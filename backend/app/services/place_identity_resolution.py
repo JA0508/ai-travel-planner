@@ -378,6 +378,10 @@ def _candidate_rank(*, candidate_name: str | None, query: str, original_name: st
 def _option_from_candidate(candidate: PoiDiscoveryCandidate) -> PlaceResolutionOption | None:
     if not candidate.provider_place_id or not candidate.name:
         return None
+    # Do not offer a choice that confirmation would necessarily reject. Keep
+    # re-reading the provider on confirmation in case its data changes later.
+    if candidate.latitude is None or candidate.longitude is None:
+        return None
     return PlaceResolutionOption(
         provider_place_id=candidate.provider_place_id,
         canonical_name=candidate.name,

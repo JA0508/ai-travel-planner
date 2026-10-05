@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace
 
 from app.services.place_identity_resolution import (
     PlaceIdentityResolutionError,
@@ -36,6 +37,62 @@ class StaticPoiProvider:
 
 
 class PlaceIdentityResolutionTests(unittest.TestCase):
+    def test_only_incomplete_candidates_leave_identity_unresolved(self) -> None:
+        class PartialProvider(StaticPoiProvider):
+            def search_text(self, **_: object) -> list[PoiDiscoveryCandidate]:
+                candidates = super().search_text(keyword="西湖", city="杭州", offset=1)
+                return [replace(candidates[0], latitude=None)]
+
+        identity = discover_place_identities(
+            direct_user_text="我想去杭州玩两天，已经想去西湖。",
+            city="杭州", provider=PartialProvider(),
+        )[0]
+        self.assertEqual(identity.resolution_status, "unresolved")
+        self.assertEqual(identity.confirmation_options, [])
+        suggestions = search_place_identity_suggestions(identity=identity, provider=PartialProvider())
+        self.assertEqual(suggestions.options, [])
+        self.assertIsNone(suggestions.recommended_provider_place_id)
+        with self.assertRaisesRegex(PlaceIdentityResolutionError, "place_identity_selection_incomplete"):
+            confirm_place_identity(identity=identity, provider_place_id="amap-west-lake",
+                                   provider=PartialProvider())
+
+    def test_zero_coordinates_are_not_treated_as_missing(self) -> None:
+        class ZeroProvider(StaticPoiProvider):
+            def search_text(self, **_: object) -> list[PoiDiscoveryCandidate]:
+                candidates = super().search_text(keyword="西湖", city="杭州", offset=1)
+                return [replace(candidates[0], latitude=0.0, longitude=0.0)]
+
+        identity = discover_place_identities(
+            direct_user_text="我想去杭州玩两天，已经想去西湖。",
+            city="杭州", provider=ZeroProvider(),
+        )[0]
+        self.assertEqual(len(identity.confirmation_options), 1)
+
+    def test_incomplete_coordinates_are_not_offered_or_recommended(self) -> None:
+        complete = StaticPoiProvider().search_text(keyword="西湖", city="杭州", offset=1)[0]
+        for latitude, longitude in [(None, 120.148), (30.235, None)]:
+            with self.subTest(latitude=latitude, longitude=longitude):
+                class PartialProvider(StaticPoiProvider):
+                    def search_text(self, **_: object) -> list[PoiDiscoveryCandidate]:
+                        return [
+                            replace(complete, name="西湖", provider_place_id="incomplete",
+                                    latitude=latitude, longitude=longitude),
+                            complete,
+                        ]
+
+                identity = discover_place_identities(
+                    direct_user_text="我想去杭州玩两天，已经想去西湖。",
+                    city="杭州", provider=PartialProvider(),
+                )[0]
+                self.assertEqual([o.provider_place_id for o in identity.confirmation_options],
+                                 ["amap-west-lake"])
+                suggestions = search_place_identity_suggestions(identity=identity, provider=PartialProvider())
+                self.assertEqual(suggestions.recommended_provider_place_id, "amap-west-lake")
+                confirmed = confirm_place_identity(identity=identity,
+                    provider_place_id="amap-west-lake", provider=PartialProvider())
+                self.assertEqual(confirmed.resolution_status, "verified")
+                self.assertEqual(identity.resolution_status, "ambiguous")
+
     def test_destination_duration_phrase_is_not_a_fake_poi(self) -> None:
         identities = discover_place_identities(
             direct_user_text="我想去西安玩两天。",
