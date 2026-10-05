@@ -37,6 +37,35 @@ class StaticPoiProvider:
 
 
 class PlaceIdentityResolutionTests(unittest.TestCase):
+    def test_manual_exact_query_outweighs_original_place_name(self) -> None:
+        class NearbyProvider(StaticPoiProvider):
+            def search_text(self, **_: object) -> list[PoiDiscoveryCandidate]:
+                base = super().search_text(keyword="西湖", city="杭州", offset=1)[0]
+                return [
+                    replace(base, name="西湖音乐喷泉", provider_place_id="old-fountain"),
+                    replace(base, name="西湖", provider_place_id="new-lake"),
+                ]
+
+        identity = discover_place_identities(
+            direct_user_text="我想去杭州玩两天，已经想去西湖音乐喷泉。",
+            city="杭州", provider=NearbyProvider(),
+        )[0]
+        identity = identity.model_copy(update={"original_name": "西湖音乐喷泉"}, deep=True)
+        self.assertEqual(identity.confirmation_options[0].provider_place_id, "old-fountain")
+        suggestions = search_place_identity_suggestions(
+            identity=identity, query="西湖", provider=NearbyProvider(),
+        )
+        self.assertEqual(suggestions.recommended_provider_place_id, "new-lake")
+        self.assertEqual([o.provider_place_id for o in suggestions.options],
+                         ["new-lake", "old-fountain"])
+        self.assertEqual(identity.original_name, "西湖音乐喷泉")
+        self.assertEqual(identity.resolution_status, "ambiguous")
+        confirmed = confirm_place_identity(
+            identity=identity, provider_place_id="new-lake", search_query=suggestions.query,
+            provider=NearbyProvider(),
+        )
+        self.assertEqual(confirmed.canonical_name, "西湖")
+
     def test_only_incomplete_candidates_leave_identity_unresolved(self) -> None:
         class PartialProvider(StaticPoiProvider):
             def search_text(self, **_: object) -> list[PoiDiscoveryCandidate]:

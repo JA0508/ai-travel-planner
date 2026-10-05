@@ -353,8 +353,8 @@ def _normalise_search_query(value: str | None) -> str | None:
     return normalized
 
 
-def _candidate_rank(*, candidate_name: str | None, query: str, original_name: str) -> int:
-    """Rank only by the user query and the original mention; provider order breaks ties."""
+def _candidate_rank(*, candidate_name: str | None, query: str, original_name: str) -> tuple[int, int]:
+    """Prioritize the current query, then the original mention, then provider order."""
 
     name = _normalise_name(candidate_name or "")
     query_key = _normalise_name(query)
@@ -366,13 +366,14 @@ def _candidate_rank(*, candidate_name: str | None, query: str, original_name: st
         score += 260
     elif query_key and name in query_key:
         score += 180
+    original_score = 0
     if original_key and name == original_key:
-        score += 220
+        original_score = 220
     elif original_key and original_key in name:
-        score += 120
+        original_score = 120
     elif original_key and name in original_key:
-        score += 80
-    return score
+        original_score = 80
+    return score, original_score
 
 
 def _option_from_candidate(candidate: PoiDiscoveryCandidate) -> PlaceResolutionOption | None:
