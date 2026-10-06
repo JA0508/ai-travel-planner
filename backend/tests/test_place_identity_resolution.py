@@ -37,6 +37,26 @@ class StaticPoiProvider:
 
 
 class PlaceIdentityResolutionTests(unittest.TestCase):
+    def test_duplicate_provider_ids_do_not_crowd_out_other_choices(self) -> None:
+        class DuplicateProvider(StaticPoiProvider):
+            def search_text(self, **_: object) -> list[PoiDiscoveryCandidate]:
+                base = super().search_text(keyword="西湖", city="杭州", offset=1)[0]
+                return [base, base, base, base] + [
+                    replace(base, provider_place_id=f"distinct-{index}")
+                    for index in range(4)
+                ]
+
+        identity = discover_place_identities(
+            direct_user_text="我想去杭州玩两天，已经想去西湖。",
+            city="杭州", provider=DuplicateProvider(),
+        )[0]
+        expected = ["amap-west-lake", "distinct-0", "distinct-1", "distinct-2"]
+        self.assertEqual([o.provider_place_id for o in identity.confirmation_options], expected)
+        suggestions = search_place_identity_suggestions(identity=identity, provider=DuplicateProvider())
+        self.assertEqual([o.provider_place_id for o in suggestions.options], expected)
+        self.assertEqual(suggestions.recommended_provider_place_id, expected[0])
+        self.assertEqual(identity.resolution_status, "ambiguous")
+
     def test_manual_exact_query_outweighs_original_place_name(self) -> None:
         class NearbyProvider(StaticPoiProvider):
             def search_text(self, **_: object) -> list[PoiDiscoveryCandidate]:

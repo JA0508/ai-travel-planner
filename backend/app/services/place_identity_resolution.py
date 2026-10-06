@@ -339,7 +339,10 @@ def _search_options(
         ),
         reverse=True,
     )
-    return [option for _, option in ranked[:4]]
+    unique_options: dict[str, PlaceResolutionOption] = {}
+    for _, option in ranked:
+        unique_options.setdefault(option.provider_place_id, option)
+    return list(unique_options.values())[:4]
 
 
 def _normalise_search_query(value: str | None) -> str | None:

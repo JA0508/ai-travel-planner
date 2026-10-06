@@ -55,3 +55,12 @@ Status: preparation branch only, **not approved for public release**.
 
 No public deployment, DNS change, invitation or credential provisioning occurred.
 CI has not been established green for this preparation branch.
+
+## Follow-up audit — 2026-10-06
+
+During the place-option deduplication batch, `npm audit --omit=dev` reported
+one high-severity `source-map-js` advisory, GHSA-68fv-2mgg-jv7q (indexed
+source-map section offsets can cause event-loop denial of service). No dependency
+files changed in that batch. The earlier zero-vulnerability result is historical,
+not the current release status. Track a scoped dependency fix and rerun audit and
+frontend verification before release; runtime exploitability has not been assessed.
