@@ -64,3 +64,30 @@ source-map section offsets can cause event-loop denial of service). No dependenc
 files changed in that batch. The earlier zero-vulnerability result is historical,
 not the current release status. Track a scoped dependency fix and rerun audit and
 frontend verification before release; runtime exploitability has not been assessed.
+
+## Dependency remediation — 2026-10-07
+
+Updated only the transitive `source-map-js` lock entry from 1.2.1 to 1.2.2
+using `npm update source-map-js --ignore-scripts`. No application contracts,
+provider semantics, confirmation requirements or revision behavior changed.
+The [upstream release](https://github.com/7rulnik/source-map-js/releases/tag/v1.2.2)
+fixes the indexed-source-map denial of service and a restrictive-CSP crash.
+
+Verification (no real provider keys):
+
+- Before update: `npm audit --omit=dev` failed with one high advisory.
+- After update: `npm audit --omit=dev` passed with zero vulnerabilities;
+  `npm ls source-map-js` confirmed 1.2.2 through Next.js/PostCSS.
+- Full `npm audit` (including development dependencies) and `git diff --check`
+  also passed with no findings.
+- `npm run typecheck`, `npm run test:workspace` and
+  `npm run test:browser-smoke` passed. The smoke suite passed 82 tests and
+  is a render/static check, not a real-browser test.
+- `npm run test:e2e:intent` passed the production build and all 17 fixture-backed
+  Chromium tests, including final-place confirmation revealing the first preview.
+- `AMAP_API_KEY= OPENAI_API_KEY= .venv/bin/pytest -q` in `backend`:
+  482 passed, 3 skipped; two existing FastAPI lifecycle deprecation warnings.
+
+This resolves the recorded dependency advisory, not the remaining release gates
+above. Live-provider behavior, deployed containers and complete release E2E
+coverage were not verified in this batch; no deployment or push was performed.
