@@ -9,6 +9,7 @@ import type { RoutePreviewItinerary } from "@/features/executable-route-preview/
 import type { TripMetadata, TripRevisionMetadata } from "@/features/trip-workspace/tripPersistence";
 import { PlanCandidateComparison, type PlanCandidateResponse } from "./PlanCandidateComparison";
 import { RouteVersionHistory } from "./RouteVersionHistory";
+import { PlaceLookupRetry } from "./PlaceLookupRetry";
 
 type PlaceOption = { provider_place_id: string; canonical_name: string; address_summary?: string | null; category?: string | null };
 type PlaceIdentity = { stable_id: string; original_name: string; canonical_name?: string | null; ownership: "must" | "optional" | "fixed"; resolution_status: "verified" | "ambiguous" | "unresolved"; confirmation_options: PlaceOption[] };
@@ -423,7 +424,7 @@ function Confirmation({ latest, busy, message, pendingPlaceConfirmation, onConfi
                 {identity.confirmation_options.length ? <div className="tc-place-options">
                   <p>提供商候选（系统推荐）：请选择具体地点；确认前不会加入路线。</p>
                   {identity.confirmation_options.map((option) => <button key={option.provider_place_id} type="button" disabled={busy || confirmationPending} onClick={() => onConfirmPlace(latest, identity, option)}><span><strong>{option.canonical_name}</strong><small>{option.address_summary ?? option.category ?? "地点信息"}</small></span><b aria-hidden="true">↗</b></button>)}
-                </div> : <p className="tc-warning">暂时无法确认这个地点，请返回补充更具体的名称。</p>}
+                </div> : <PlaceLookupRetry key={`${latest.trip.id}:${latest.revision.id}:${identity.stable_id}`} tripId={latest.trip.id} identityId={identity.stable_id} name={identity.original_name} busy={busy || confirmationPending} onConfirm={(option) => onConfirmPlace(latest, identity, option)} />}
               </>}
             </div>
           </div>) : <div className="tc-open-slot"><b>ONE PLACE MISSING</b><p>还没有一定要去的地点。也很好，路线会为临时起意留一个空位。</p></div>}

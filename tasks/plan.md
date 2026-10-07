@@ -104,3 +104,23 @@ SQLite、空地图/模型密钥、fallback 模式。不是 fixture 后端，仍�
 下一步优先修复/验证 FUA-001，复用现有只读地点建议接口，不允许无
 provider 时伪造候选或跳过 canonical-place 确认。真实provider调用
 授权仍待用户回复。CQ 整体状态：未通过，在地点确认步骤阻断。
+
+## FUA-001 修复验证 — 2026-10-07
+
+- 无候选状态改为保留原始地点名称并提供“重新查找地点”，复用只读
+  suggestions 接口。服务不可用明确解释并允许原地重试，不要求重填需求。
+- 查回候选后仍需用户显式确认，沿用原有 edits/revision 路径；查询不保存
+  地点。切换 revision 或卸载时取消旧请求，不复用旧候选状态。
+- `npm run typecheck`、`npm run test:workspace`、`npm run test:browser-smoke`
+  均成功；browser-smoke 84 项通过。
+- `AMAP_API_KEY= OPENAI_API_KEY= npx playwright test --config=playwright.trip-compiler.config.ts --grep 'Missing place candidates'`
+  1 项通过：无候选→503→原地重试取回候选→显式确认；确认前无 POST，
+  确认后仅一个 edits POST。第一次运行因成功文案包含固定安排提醒而
+  exact 匹配失败，核对浏览器快照后修正断言，不改变业务成功条件。
+- `AMAP_API_KEY= OPENAI_API_KEY= .venv/bin/pytest -q`：482 passed，3 skipped，
+  2 条既有 on_event 弃用警告。`npm audit --omit=dev`：0 vulnerabilities。
+  `git diff --check` 通过。生产构建成功。
+- 以上为固定数据浏览器回归，不是四城市真实 provider 验收。真实 provider
+  授权、完整路线约束、修改刷新及朋友测试仍未完成。
+- 独立只读审查完成，无 blocker；确认权限检查、显式确认、revision/幂等
+  路径未绕过。非阻断补测候选：请求途中切换版本/返回，以及成功但无候选。

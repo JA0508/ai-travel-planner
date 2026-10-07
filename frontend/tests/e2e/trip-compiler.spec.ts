@@ -66,6 +66,49 @@ async function confirmVisiblePlaces(page: import("@playwright/test").Page) {
   await expect(page.getByRole("button", { name: "生成我的路线" })).toBeEnabled();
 }
 
+test("Missing place candidates can be retried in place before explicit confirmation", async ({ page }) => {
+  let identityId = "";
+  let name = "";
+  let stripOnce = true;
+  await page.route("**/preplan-intent", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    if (stripOnce && data.envelope?.formal_contract?.place_identities?.length) {
+      const identity = data.envelope.formal_contract.place_identities.find((entry: { confirmation_options: unknown[] }) => entry.confirmation_options.length);
+      if (identity) {
+        identityId = identity.stable_id;
+        name = identity.original_name;
+        identity.confirmation_options = [];
+        stripOnce = false;
+      }
+    }
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/trip-compiler");
+  await page.getByLabel("这一趟，你已经知道些什么？").fill(VISUAL_TRIP);
+  await page.getByRole("button", { name: "开始编排行程" }).click();
+  await expect(page.getByRole("button", { name: "重新查找地点" })).toBeVisible();
+  let failOnce = true;
+  await page.route(`**/place-identities/${identityId}/suggestions?*`, async (route) => {
+    expect(new URL(route.request().url()).searchParams.get("query")).toBe(name);
+    if (failOnce) {
+      failOnce = false;
+      await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "place_identity_provider_unavailable" } }) });
+    } else await route.continue();
+  });
+  const writes: string[] = [];
+  page.on("request", (request) => { if (request.method() === "POST") writes.push(request.url()); });
+  await page.getByRole("button", { name: "重新查找地点" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "地点服务暂时不可用" })).toBeVisible();
+  await page.getByRole("button", { name: "重新查找地点" }).click();
+  const retry = page.locator(`[aria-label="重新查找${name}"]`);
+  await expect(retry.locator(".tc-place-options button").first()).toBeVisible();
+  expect(writes).toEqual([]);
+  await retry.locator(".tc-place-options button").first().click();
+  await expect(page.getByRole("status").filter({ hasText: /^地点已确认。/ })).toBeVisible();
+  expect(writes.filter((url) => url.endsWith("/edits"))).toHaveLength(1);
+});
+
 test("Retrying a lost place confirmation replays the same verified place", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/trip-compiler");
