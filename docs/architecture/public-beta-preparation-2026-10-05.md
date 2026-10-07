@@ -91,3 +91,33 @@ Verification (no real provider keys):
 This resolves the recorded dependency advisory, not the remaining release gates
 above. Live-provider behavior, deployed containers and complete release E2E
 coverage were not verified in this batch; no deployment or push was performed.
+
+## Read-only compiler history — 2026-10-07
+
+The saved compiler route now exposes a collapsed version-record reader. It reuses
+the existing authenticated revision-list/detail GET endpoints and route-outline
+selector. A selected snapshot is explicitly read-only and historical, not a claim
+of fresh provider data. List/detail failures offer retry without changing the
+route. Closing the reader or changing its trip/current revision unmounts readers
+and aborts pending requests. No restore/mutation API or new durable state is added.
+
+Scope remains deliberately partial: the old homepage owns the restore UI and its
+confirmation state. The compiler reader does not offer restoration; the two
+previously outstanding restore E2E tests remain an open release gate. A follow-up
+must integrate a shared restore flow rather than duplicate the mutation engine.
+
+Verification:
+
+- RED: new `Read-only history` browser test failed at the absent version-record
+  button; the new component smoke test failed before implementation.
+- GREEN: `npm run typecheck`; `npm run test:workspace` (182 passed);
+  `npm run test:browser-smoke` (83 passed).
+- `AMAP_API_KEY= OPENAI_API_KEY= NEXT_TELEMETRY_DISABLED=1 npm run test:e2e:trip-compiler -- --grep 'Read-only history'`:
+  production build and 2 fixture-backed Chromium tests passed (mobile read-only
+  snapshot/no writes; desktop list failure/retry). Mobile screenshot inspected.
+- Backend `AMAP_API_KEY= OPENAI_API_KEY= .venv/bin/pytest -q`: 482 passed,
+  3 skipped, 2 existing lifecycle deprecation warnings.
+- `npm audit --omit=dev`: zero vulnerabilities. `git diff --check`: passed.
+
+No full release-suite, real-provider or deployed-environment verification is
+claimed. No push or deployment occurred.

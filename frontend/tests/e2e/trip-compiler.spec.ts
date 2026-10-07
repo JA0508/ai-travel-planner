@@ -1792,6 +1792,50 @@ test("Closing a stale local repair error returns focus to that day's repair entr
   await expect(trigger).toBeFocused();
 });
 
+test("Read-only history shows the saved snapshot without mutating the route", async ({ page }) => {
+  const assertClean = installNetworkGate(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const saved = await createSavedRoadbook(page);
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes(`/api/trips/${saved.trip.id}/`) && request.method() !== "GET") writes.push(request.url());
+  });
+  await page.getByRole("button", { name: "版本记录" }).click();
+  const history = page.getByRole("region", { name: "路线版本记录" });
+  await expect(history).toContainText("当前版本");
+  await history.getByRole("button", { name: "查看当时路线" }).click();
+  await expect(history).toContainText("版本 1 的当时路线（只读）");
+  await expect(history).toContainText("湖畔小馆");
+  await expect(history).toContainText("出行前仍需核实");
+  await expect(history.getByRole("button", { name: "恢复为新版本" })).toHaveCount(0);
+  await page.screenshot({ path: join(ROADBOOK_SCREENSHOT_DIRECTORY, "history-mobile.png"), fullPage: true });
+  await page.getByRole("button", { name: "版本记录" }).click();
+  await expect(history).toHaveCount(0);
+  expect(writes).toEqual([]);
+  assertClean();
+});
+
+test("Read-only history retries unavailable records without losing the current route", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const saved = await createSavedRoadbook(page);
+  let unavailable = true;
+  await page.route(`**/api/trips/${saved.trip.id}/revisions`, async (route) => {
+    if (unavailable) {
+      unavailable = false;
+      await route.fulfill({ status: 503, contentType: "application/json", body: "{}" });
+    } else await route.continue();
+  });
+  await page.getByRole("button", { name: "版本记录" }).click();
+  const history = page.getByRole("region", { name: "路线版本记录" });
+  await expect(history.getByRole("alert")).toHaveText("暂时无法读取版本记录，当前路线没有变化。");
+  await expect(history.getByText("暂无可查看的已保存版本。")).toHaveCount(0);
+  await history.getByRole("button", { name: "重试读取" }).click();
+  await expect(history).toContainText("当前版本");
+  await history.getByRole("button", { name: "查看当时路线" }).click();
+  await expect(history).toContainText("版本 1 的当时路线（只读）");
+  await expect(page.locator('[data-roadbook-layout="living"]')).toBeVisible();
+});
+
 test("Version history restores a prior route as a new revision and confirms it", async ({ page }) => {
   const assertClean = installNetworkGate(page);
   await page.setViewportSize({ width: 1440, height: 900 });
