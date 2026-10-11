@@ -124,3 +124,45 @@ provider 时伪造候选或跳过 canonical-place 确认。真实provider调用
   授权、完整路线约束、修改刷新及朋友测试仍未完成。
 - 独立只读审查完成，无 blocker；确认权限检查、显式确认、revision/幂等
   路径未绕过。非阻断补测候选：请求途中切换版本/返回，以及成功但无候选。
+
+## 旅行边界显化 — 实现中，未验收
+
+- 用户明确批准强化“旅行边界被记住且可核对”。确认页增加只读边界区，
+  读取已保存 formal contract 的到达、离开与可用时段；未知不能写成自由安排。
+- 核对 `draft_intent_projection.py` 发现规划投影没有传递这些边界，
+  因此直接提示“尚未应用到路线”。开始时间、步行上限、休息要求仍有能力缺口，
+  不宣称已保存为可执行约束。没有修改 API、数据库或 mutation/revision 权限。
+- TDD：组件缺失时测试失败，实现后 2 项通过；新组件行覆盖 100%、分支 88%。
+  `npm run typecheck` 成功；`npm run test:workspace` 185 passed；
+  `npm run test:browser-smoke` 86 passed；相关后端
+  `AMAP_API_KEY= OPENAI_API_KEY= .venv/bin/pytest -q tests/test_draft_intent_projection.py tests/test_draft_trip_preplan_workspace.py`
+  14 passed，2 条既有弃用警告；`git diff --check` 通过。
+- 新增浏览器展示回归覆盖边界、刷新和三档视口（明确使用响应 fixture，不证明
+  自然语言提取或服务端边界持久化）。执行需本地服务权限，审批服务返回额度错误，
+  命令未执行，不绕过审批。独立实现代理也因额度失败，没有交付代码或审查。
+- `npm audit --omit=dev` 因 registry.npmjs.org DNS 不可达失败；不能称安全审计通过。
+  浏览器/视觉验收、独立审查和本地提交待恢复权限后继续；没有推送或部署。
+
+### 续验结果
+
+- 上轮为实际进展（代码与测试落地），本轮审批曾恢复：生产构建成功，
+  浏览器边界内容及刷新断言通过，但 768px 视口横向溢出导致 E2E 失败。
+- DOM 证据：`.tc-confirm-hero` 右边界 778px，大于 768px 视口。
+  原有高优先级 hero 负边距仍为 28px，而平板页面内边距为 18px。
+  已增加仅作用于确认页 561–860px 的边距修复；不删除或弱化溢出断言。
+- 修复后浏览器复验请求再次被审批服务 403 拒绝，命令没有执行；
+  所以布局修复仍待验证，不能将该 E2E 记成通过。
+- `npm audit --omit=dev` 本轮联网执行成功，0 vulnerabilities。
+  构建生成的 next-env 引用已恢复，不提交构建产物。仍未提交、推送或部署。
+- 独立只读审查完成：本次展示切片无正确性或安全阻断。仍需浏览器复验；
+  固定预约具体钟点尚未展示（既有缺口），不宣称已交付其核对能力。
+
+### 本批复验通过
+
+- 审批恢复后执行 `AMAP_API_KEY= OPENAI_API_KEY= NEXT_TELEMETRY_DISABLED=1 npm run test:e2e:trip-compiler -- --grep 'Recognized travel boundaries|Missing place candidates'`：
+  生产构建成功，2 项浏览器测试通过。1440/768/390px 无页面横向溢出；
+  三档截图已人工查看，位于忽略的 `frontend/test-results/travel-boundaries-*.png`。
+- 保留固定数据和真实 provider 的区别：响应注入展示测试不证明原始需求
+  能被完整提取，也不证明边界已进入规划；不把本批通过标成完整首次使用验收通过。
+- 后续首要阻断仍为到离开、休息等约束的端到端执行，以及真实 provider
+  调用授权与朋友陪同测试。此批仅关闭边界可见性和对应布局验证。

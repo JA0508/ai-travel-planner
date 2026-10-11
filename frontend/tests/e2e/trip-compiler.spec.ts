@@ -45,6 +45,50 @@ function isExpectedStaleConflictConsole(message: string) {
   return message === "Failed to load resource: the server responded with a status of 409 (Conflict)";
 }
 
+test("Recognized travel boundaries remain inspectable after refresh without claiming route enforcement", async ({ page }) => {
+  const assertNetwork = installNetworkGate(page);
+  // Presentation fixture only: this does not certify natural-language extraction
+  // or that the planner consumes these boundary fields.
+  await page.route("**/preplan-intent", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    if (data.envelope?.formal_contract) {
+      const metadata = data.envelope.formal_contract.pace?.metadata;
+      data.envelope.formal_contract.arrival_boundary = {
+        metadata, boundary_type: "arrival", local_datetime: "2026-11-01T20:30:00",
+        timezone: "Asia/Shanghai", flexibility_minutes: 0,
+        location_candidate_id: null, location_text: "江北机场",
+      };
+      data.envelope.formal_contract.departure_boundary = {
+        metadata, boundary_type: "departure", local_datetime: "2026-11-03T14:30:00",
+        timezone: "Asia/Shanghai", flexibility_minutes: 0,
+        location_candidate_id: null, location_text: "江北机场",
+      };
+    }
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/trip-compiler");
+  await page.getByLabel("这一趟，你已经知道些什么？").fill(VISUAL_TRIP);
+  await page.getByRole("button", { name: "开始编排行程" }).click();
+  const boundaries = page.getByRole("region", { name: "这趟旅行的边界" });
+  await expect(boundaries).toContainText("20:30");
+  await expect(boundaries).toContainText("14:30");
+  await expect(boundaries).toContainText("江北机场");
+  await expect(boundaries).not.toContainText("路线已满足");
+  await page.reload();
+  await expect(boundaries).toContainText("20:30");
+  for (const width of [1440, 768, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await expect(boundaries).toBeVisible();
+    const overflow = await page.evaluate(() => [...document.querySelectorAll("body *")]
+      .filter((element) => element.getBoundingClientRect().right > window.innerWidth + 1)
+      .slice(0, 12).map((element) => ({ tag: element.tagName, className: element.className, right: element.getBoundingClientRect().right })));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), JSON.stringify({ width, overflow })).toBe(true);
+    await page.screenshot({ path: `test-results/travel-boundaries-${width}.png`, fullPage: true });
+  }
+  assertNetwork();
+});
+
 async function confirmVisiblePlaces(page: import("@playwright/test").Page) {
   const choices = page.locator(".tc-place-options button");
   await expect(choices.first()).toBeVisible();

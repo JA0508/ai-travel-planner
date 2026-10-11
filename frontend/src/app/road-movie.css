@@ -151,6 +151,12 @@
 }
 
 /* Confirmation: photography leads, evidence follows as a compact editorial brief. */
+@media (min-width: 561px) and (max-width: 860px) {
+  .tc-page[data-visual-shell="road-movie-v0"].tc-confirm-page .tc-confirm-hero {
+    margin-inline: -18px;
+  }
+}
+
 .tc-page[data-visual-shell="road-movie-v0"].tc-confirm-page,
 .tc-page[data-visual-shell="road-movie-v0"].tc-candidate-page {
   max-width: 1320px;

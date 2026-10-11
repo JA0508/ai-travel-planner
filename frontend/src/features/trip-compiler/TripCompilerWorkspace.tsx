@@ -10,10 +10,11 @@ import type { TripMetadata, TripRevisionMetadata } from "@/features/trip-workspa
 import { PlanCandidateComparison, type PlanCandidateResponse } from "./PlanCandidateComparison";
 import { RouteVersionHistory } from "./RouteVersionHistory";
 import { PlaceLookupRetry } from "./PlaceLookupRetry";
+import { TripBoundaries, type BoundaryContract } from "./TripBoundaries";
 
 type PlaceOption = { provider_place_id: string; canonical_name: string; address_summary?: string | null; category?: string | null };
 type PlaceIdentity = { stable_id: string; original_name: string; canonical_name?: string | null; ownership: "must" | "optional" | "fixed"; resolution_status: "verified" | "ambiguous" | "unresolved"; confirmation_options: PlaceOption[] };
-type FormalIntent = { destinations: Array<{ city_name: string }>; date_policy?: { trip_days?: number | null } | null; pace?: { value: "relaxed" | "balanced" | "intensive" } | null; fixed_events: Array<{ title: string; fixed_day?: number | null }>; place_identities: PlaceIdentity[] };
+type FormalIntent = BoundaryContract & { destinations: Array<{ city_name: string }>; date_policy?: { trip_days?: number | null } | null; pace?: { value: "relaxed" | "balanced" | "intensive" } | null; fixed_events: Array<{ title: string; fixed_day?: number | null }>; place_identities: PlaceIdentity[] };
 type Envelope = { planner_ready_status: "ready" | "ready_for_planning" | "needs_clarification" | "blocked" | "ready_with_assumptions"; formal_contract: FormalIntent; clarification_queue: Array<{ question: string; blocking: boolean }> };
 type Revision = { id: string };
 type Draft = { id: string; draft_version: number };
@@ -403,12 +404,13 @@ function Confirmation({ latest, busy, message, pendingPlaceConfirmation, onConfi
       <div className="tc-confirm-city"><span>DESTINATION / {formal.date_policy?.trip_days ?? "?"} DAYS</span><b>{city}</b></div>
       <div className="tc-confirm-hero-copy"><p className="tc-eyebrow">旅行简报</p><h1>这些是我理解到的旅行安排。</h1><p>确认几个关键点，我们就开始把这段时间串起来。</p></div>
     </header>
-    <section className="tc-trip-strip" aria-label="旅行概览"><div><small>目的地</small><strong>{city}</strong></div><i aria-hidden="true" /><div><small>时间</small><strong>{formal.date_policy?.trip_days ? `${formal.date_policy.trip_days} DAYS` : "待确认"}</strong></div><i aria-hidden="true" /><div><small>节奏</small><strong>{paceLabel}</strong></div><i aria-hidden="true" /><div><small>固定安排</small><strong>{formal.fixed_events.length ? `${formal.fixed_events.length} LOCKED` : "自由安排"}</strong></div></section>
+    <section className="tc-trip-strip" aria-label="旅行概览"><div><small>目的地</small><strong>{city}</strong></div><i aria-hidden="true" /><div><small>时间</small><strong>{formal.date_policy?.trip_days ? `${formal.date_policy.trip_days} DAYS` : "待确认"}</strong></div><i aria-hidden="true" /><div><small>节奏</small><strong>{paceLabel}</strong></div><i aria-hidden="true" /><div><small>固定安排</small><strong>{formal.fixed_events.length ? `${formal.fixed_events.length} LOCKED` : "尚未识别"}</strong></div></section>
     {message ? <p className="tc-notice" role="status">{message}</p> : null}
     {pendingPlaceConfirmation ? <button className="tc-link-button" type="button" onClick={() => onRetryPlaceConfirmation(pendingPlaceConfirmation)}>重试确认「{pendingPlaceConfirmation.option.canonical_name}」</button> : null}
     <div className="tc-confirm-layout">
       <section className="tc-confirm-main">
-        {formal.fixed_events.length ? <section className="tc-ticket-section"><p className="tc-eyebrow">DON'T MOVE THIS ONE</p><h2>已经留好的时间</h2><div className="tc-ticket-stack">{formal.fixed_events.map((event) => <article className="tc-fixed-ticket" key={event.title}><div className="tc-ticket-day"><span>DAY</span><b>{String(event.fixed_day ?? 0).padStart(2, "0")}</b></div><div className="tc-ticket-content"><span>FIXED ARRANGEMENT</span><strong>{event.title}</strong><small>这段安排已固定，不会被随意改动。</small></div><span className="tc-ticket-lock">LOCKED</span></article>)}</div></section> : null}
+        <TripBoundaries contract={formal} />
+        {formal.fixed_events.length ? <section className="tc-ticket-section"><p className="tc-eyebrow">DON'T MOVE THIS ONE</p><h2>已经留好的时间</h2><div className="tc-ticket-stack">{formal.fixed_events.map((event) => <article className="tc-fixed-ticket" key={event.title}><div className="tc-ticket-day"><span>DAY</span><b>{event.fixed_day == null ? "?" : String(event.fixed_day).padStart(2, "0")}</b></div><div className="tc-ticket-content"><span>FIXED ARRANGEMENT</span><strong>{event.title}</strong><small>这段安排已固定，不会被随意改动。</small></div><span className="tc-ticket-lock">LOCKED</span></article>)}</div></section> : null}
         <section className="tc-place-ledger">
           <div className="tc-ledger-title"><div><p className="tc-eyebrow">PLACE CHECK</p><h2>这些地方，想和你确认一下。</h2></div><span>{required.length ? `${required.length} PLACES` : "OPEN ROUTE"}</span></div>
           {required.length ? required.map((identity, index) => <div id={placeCheckAnchorId(identity.stable_id)} className="tc-place" key={identity.stable_id} tabIndex={-1}>
