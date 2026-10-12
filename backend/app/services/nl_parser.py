@@ -923,13 +923,7 @@ def extract_inline_availability_windows(
 ) -> list[AvailabilityWindow]:
     windows: list[AvailabilityWindow] = []
 
-    for clause in split_text_clauses(text):
-        day, label = extract_day_reference(
-            clause,
-            trip_days=trip_days,
-            weekday_day_map=weekday_day_map,
-        )
-
+    for clause, day, label in boundary_clauses_with_days(text, trip_days, weekday_day_map):
         if looks_like_arrival_clause(clause) and not looks_like_departure_clause(clause):
             start_time = extract_boundary_time(clause, kind="start")
             if start_time is not None and (day is not None or label is not None):
@@ -968,12 +962,31 @@ def extract_inline_availability_windows(
     return windows
 
 
+def boundary_clauses_with_days(
+    text: str, trip_days: int | None, weekday_day_map: dict[str, int],
+) -> Iterable[tuple[str, int | None, str | None]]:
+    """Only a directly adjacent transport deadline may inherit a departure day."""
+    for sentence in re.split(r"[。！？；;\n\r]", text):
+        departure_day: tuple[int | None, str | None] = (None, None)
+        for clause in split_text_clauses(sentence):
+            day, label = extract_day_reference(clause, trip_days=trip_days, weekday_day_map=weekday_day_map)
+            transport_deadline = re.search(r"(?:之?前)(?:必须|需要|要|需)?\s*(?:到达|抵达|到)", clause)
+            if day is None and label is None and transport_deadline and looks_like_anchor(clause):
+                day, label = departure_day
+            yield clause, day, label
+            departure_day = (day, label) if looks_like_departure_clause(clause) else (None, None)
+
+
 def extract_day_reference(
     clause: str,
     *,
     trip_days: int | None,
     weekday_day_map: dict[str, int],
 ) -> tuple[int | None, str | None]:
+    english_day = re.search(r"(?<![A-Za-z])day\s*([1-9]\d*)(?!\d)", clause, re.IGNORECASE)
+    if english_day:
+        day_value = int(english_day.group(1))
+        return day_value, f"第{day_value}天"
     explicit_match = re.search(r"第([零一二两三四五六七八九十\d]+)天", clause)
     if explicit_match:
         day_value = chinese_number_to_int(explicit_match.group(1))
@@ -1052,6 +1065,22 @@ def extract_period_token(clause: str) -> str | None:
 
 
 def extract_boundary_time(clause: str, *, kind: str) -> str | None:
+    if kind == "end":
+        # Match times attached to departure/deadline actions, not meal or visit
+        # times elsewhere in the sentence. The earliest explicit bound wins.
+        time_pattern = r"(?:清晨|早上|上午|中午|下午|傍晚|晚上|夜里|夜晚)?\s*(?:\d{1,2}[:：]\d{2}|[零一二两三四五六七八九十\d]{1,3}点半?)"
+        action_pattern = r"\s*(?:(?:之?前)(?:必须|需要|要|需)?\s*(?:到达|抵达|到)|(?:离开|返程|回程|回去|飞走|坐高铁|坐火车))"
+        attached_times = []
+        for match in re.finditer(f"({time_pattern}){action_pattern}", clause):
+            time_text = match.group(1)
+            if extract_period_token(time_text) is None:
+                preceding_periods = re.findall(r"清晨|早上|上午|中午|下午|傍晚|晚上|夜里|夜晚", clause[:match.start()])
+                if preceding_periods:
+                    time_text = preceding_periods[-1] + time_text
+            attached_times.append(extract_explicit_time(time_text))
+        valid_times = [value for value in attached_times if value and 0 <= int(value[:2]) < 24 and 0 <= int(value[3:]) < 60]
+        if valid_times:
+            return min(valid_times)
     explicit_time = extract_explicit_time(clause)
     if explicit_time is not None:
         return explicit_time

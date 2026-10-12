@@ -166,3 +166,24 @@ provider 时伪造候选或跳过 canonical-place 确认。真实provider调用
   能被完整提取，也不证明边界已进入规划；不把本批通过标成完整首次使用验收通过。
 - 后续首要阻断仍为到离开、休息等约束的端到端执行，以及真实 provider
   调用授权与朋友陪同测试。此批仅关闭边界可见性和对应布局验证。
+
+## 时间边界解析前置修复 — 2026-10-12
+
+- 无密钥实际解析 CQ 的 `Day1/Day3` 得到空 availability；改成中文序号后
+  仅保留 16:30，遗漏 14:30 前到机场；旧 trip_compiler `_departure_time`
+  甚至返回首日到达的 20:30。不能用旧函数重新解析绕过 Draft 权威边界。
+- 本批修复共享确定性解析：英文 Day 序号；同句绑定离开/到站截止动作的
+  最早明确时间；紧邻返程分句的到站截止可沿用当日，但不得跨句继承。
+  午饭等无关时间不作为返程边界。5 个复现测试先失败后通过；复查补充
+  共用“下午”不丢失，以及机场附近吃饭不继承为到站截止的负例。
+- `AMAP_API_KEY= OPENAI_API_KEY= .venv/bin/pytest -q tests/test_nl_parser.py`：48 passed。
+  全量在沙箱内 484 passed / 1 failed（端口绑定权限）/ 3 skipped，授权复跑
+  同一命令后通过；最终修复后 487 passed / 3 skipped，2 条既有 on_event 弃用警告。
+- `AMAP_API_KEY= OPENAI_API_KEY= npx playwright test --config=playwright.trip-compiler.config.ts --grep 'Recognized travel boundaries|Missing place candidates'`：2 passed。
+  这是既有固定数据回归，不证明 CQ 约束进入最终路线。
+- `pip_audit` 和 `coverage` 模块未安装，没有宣称后端漏洞审计或覆盖率达标。
+  本批没有依赖变更。`git diff --check` 通过。
+- 尚未解决：主入口 `_fields_from_user_text` 忽略 parsed availability；正式
+  availability 仅支持日历日期而 CQ 提供相对 Day；Draft 投影丢弃时间边界。
+  接下来需要让相对日约束经过 canonical contract、revision 和排程，不能
+  在 handoff 偷偷重新解释原文；机场接驳仍需 provider 数据，不得视为零。

@@ -22,6 +22,41 @@ from app.services.planning_state_transformer import build_planning_input_state
 
 
 class NLParserStyleExtractionTests(unittest.TestCase):
+    def test_departure_deadline_preserves_shared_afternoon(self) -> None:
+        parsed = parse_trip_text_fallback("去重庆玩三天。第三天下午四点离开且两点前到机场。")
+        self.assertEqual(parsed.availability_windows[0].available_end, "14:00")
+
+    def test_airport_meal_does_not_inherit_departure_day(self) -> None:
+        parsed = parse_trip_text_fallback("去重庆玩三天。第三天16:30离开，12:00之前在机场附近吃饭。")
+        self.assertEqual(
+            [(w.day, w.available_end) for w in parsed.availability_windows],
+            [(3, "16:30")],
+        )
+
+    def test_day_number_arrival_and_earlier_airport_deadline(self) -> None:
+        parsed = parse_trip_text_fallback(
+            "去重庆玩三天。Day1 20:30到江北机场。Day3 16:30离开且14:30前到机场。"
+        )
+        self.assertEqual(
+            [(w.day, w.available_start, w.available_end) for w in parsed.availability_windows],
+            [(1, "20:30", None), (3, None, "14:30")],
+        )
+
+    def test_airport_deadline_only_inherits_day_within_same_sentence(self) -> None:
+        parsed = parse_trip_text_fallback(
+            "去上海玩两天。第一天21:30到虹桥站。第二天13:00离开，12:00前到虹桥站。"
+        )
+        self.assertEqual(
+            [(w.day, w.available_start, w.available_end) for w in parsed.availability_windows],
+            [(1, "21:30", None), (2, None, "13:00"), (2, None, "12:00")],
+        )
+        unrelated = parse_trip_text_fallback("去上海玩两天。第二天13:00离开。12:00前到虹桥站。")
+        self.assertEqual(len(unrelated.availability_windows), 1)
+
+    def test_departure_deadline_does_not_use_an_unrelated_meal_time(self) -> None:
+        parsed = parse_trip_text_fallback("去重庆玩三天。第三天12:00吃饭且16:30离开且14:30前到机场。")
+        self.assertEqual(parsed.availability_windows[0].available_end, "14:30")
+
     def test_parse_trip_text_fallback_keeps_chinese_numeral_reservation_range(self) -> None:
         parsed = parse_trip_text_fallback(
             "去杭州玩两天，第二天下午两点到四点预约了中国茶叶博物馆。"
