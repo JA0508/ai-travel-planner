@@ -244,9 +244,10 @@ export type TravelBoundaryIntent = {
 
 export type AvailabilityWindowIntent = {
   metadata: FormalIntentMetadata;
-  date: string;
-  start_time: string;
-  end_time: string;
+  date: string | null;
+  day?: number | null;
+  start_time: string | null;
+  end_time: string | null;
   timezone: string;
   crosses_midnight: boolean;
 };
@@ -385,9 +386,10 @@ export type IntentStructuredOverrides = {
     location_text: string | null;
   } | null;
   availability_windows: Array<{
-    date: string;
-    start_time: string;
-    end_time: string;
+    date: string | null;
+    day?: number | null;
+    start_time: string | null;
+    end_time: string | null;
     timezone: string;
     crosses_midnight: boolean;
   }>;

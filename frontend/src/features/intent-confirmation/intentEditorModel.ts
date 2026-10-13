@@ -14,6 +14,7 @@ export type BoundaryDraft = {
 export type AvailabilityWindowDraft = {
   id: string;
   date: string;
+  day?: string;
   startTime: string;
   endTime: string;
   timezone: string;
@@ -112,9 +113,10 @@ export function formFromIntentEnvelope(envelope: SourceLinkedTripIntentEnvelope 
     departure: boundaryFromContract(contract.departure_boundary),
     availabilityWindows: contract.availability_windows.map((item, index) => ({
       id: `availability-${index}`,
-      date: item.date,
-      startTime: item.start_time,
-      endTime: item.end_time,
+      date: item.date ?? "",
+      ...(item.day == null ? {} : { day: String(item.day) }),
+      startTime: item.start_time ?? "",
+      endTime: item.end_time ?? "",
       timezone: item.timezone,
       crossesMidnight: item.crosses_midnight,
     })),
@@ -146,10 +148,19 @@ export function buildIntentStructuredOverrides(form: IntentEditForm): IntentStru
   const tripDays = parseOptionalPositiveInteger(form.tripDays, "Trip days");
   const budgetAmountMinor = parseOptionalPositiveInteger(form.budget.amountMinor, "Budget amount");
   const flexibilityPercent = parseOptionalInteger(form.budget.flexibilityPercent, "Budget flexibility", 0, 100) ?? 0;
+  for (const window of form.availabilityWindows) {
+    if (Boolean(window.date) === Boolean(window.day)) {
+      throw new Error("Availability requires either a date or a trip day.");
+    }
+    if (!window.startTime && !window.endTime) {
+      throw new Error("Availability requires at least one time limit.");
+    }
+  }
   const availabilityWindows = form.availabilityWindows.map((window) => ({
-    date: requireText(window.date, "Availability date"),
-    start_time: requireText(window.startTime, "Availability start time"),
-    end_time: requireText(window.endTime, "Availability end time"),
+    date: window.date || null,
+    ...(window.day ? { day: parseOptionalPositiveInteger(window.day, "Availability day") } : {}),
+    start_time: window.startTime || null,
+    end_time: window.endTime || null,
     timezone: requireText(window.timezone, "Availability timezone"),
     crosses_midnight: window.crossesMidnight,
   }));

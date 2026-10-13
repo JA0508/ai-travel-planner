@@ -2050,10 +2050,7 @@ def apply_explicit_day_availability(
     availability_windows: list[AvailabilityWindow],
 ) -> None:
     """
-    Apply one explicit, day-indexed availability window to non-boundary days.
-
-    Boundary-day handling remains in apply_boundary_availability() so the
-    already-accepted first-day / last-day behavior stays unchanged.
+    Intersect every explicit day-indexed restriction, including boundary days.
     """
     selected_windows_by_day = select_explicit_day_windows(
         availability_windows,
@@ -2076,9 +2073,7 @@ def select_explicit_day_windows(
     trip_days: int,
 ) -> dict[int, tuple[time | None, time | None]]:
     """
-    Deterministically choose at most one valid explicit availability window per
-    non-boundary day. We use the first valid window after stable sorting rather
-    than merging competing windows.
+    Intersect hard restrictions per day; an empty intersection stays empty.
     """
     selected_by_day: dict[int, tuple[time | None, time | None]] = {}
 
@@ -2095,23 +2090,17 @@ def select_explicit_day_windows(
     for window in sorted_windows:
         if window.day is None:
             continue
-        if window.day <= 1 or window.day >= trip_days:
-            continue
-        if window.day in selected_by_day:
+        if window.day < 1 or window.day > trip_days:
             continue
 
         available_start = parse_time_text(window.available_start)
         available_end = parse_time_text(window.available_end)
         if available_start is None and available_end is None:
             continue
-        if (
-            available_start is not None
-            and available_end is not None
-            and available_start >= available_end
-        ):
-            continue
-
-        selected_by_day[window.day] = (available_start, available_end)
+        previous_start, previous_end = selected_by_day.get(window.day, (None, None))
+        starts = [value for value in (previous_start, available_start) if value is not None]
+        ends = [value for value in (previous_end, available_end) if value is not None]
+        selected_by_day[window.day] = (max(starts) if starts else None, min(ends) if ends else None)
 
     return selected_by_day
 

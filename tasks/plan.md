@@ -187,3 +187,39 @@ provider 时伪造候选或跳过 canonical-place 确认。真实provider调用
   availability 仅支持日历日期而 CQ 提供相对 Day；Draft 投影丢弃时间边界。
   接下来需要让相对日约束经过 canonical contract、revision 和排程，不能
   在 handoff 偷偷重新解释原文；机场接驳仍需 provider 数据，不得视为零。
+
+### 主入口断点实证 — 2026-10-12
+
+- 在 `13bf9d8` 上，空 `AMAP_API_KEY` / `OPENAI_API_KEY`，直接调用真实
+  `parse_trip_text_fallback` → `compile_source_linked_intent` →
+  `project_confirmed_draft_intent`，没有 mock provider、数据库写入或网络调用。
+- 输入：`去重庆玩三天。Day1 20:30到江北机场。Day3 16:30离开且14:30前到机场。`
+- 实际解析窗口：`[(1, '20:30', None), (3, None, '14:30')]`；
+  Draft selected fields 只有 `trip.city`、`trip.trip_days`；formal windows 为 0，
+  arrival/departure 为 None；状态仍为 `ready`；投影 constraints 为 `[]`。
+- 因此解析修复不能证明主入口约束生效。下一实现必须覆盖相对日 canonical
+  表达、编译保存/重载、投影、确定性排程及 UI 证据，不以临时重解析原文替代。
+- 现有 `planner_handoff._availability_windows` 已有日历日期到相对日的转换，
+  应复用/集中转换规则；其现有机场边界仅限制活动窗口，并未证明接驳可达。
+
+### 相对日时间限制贯通 — 2026-10-13
+
+- 扩展既有 AvailabilityWindowInput/Intent，支持互斥 date/day 和单侧时间；
+  不虚构日期，旧日历窗口兼容。明确时刻在 Draft 编译时保存，并经 formal
+  JSON roundtrip、既有 handoff 转换进入规划请求；不在执行时重新解释原文。
+- 排程逐日取所有硬限制交集，包括首尾日反向单侧窗口；矛盾交集不安排活动。
+  CQ 集成测试实际执行 build_itinerary_response 并检查到达前/离开后不排活动。
+- 只把绑定到达/离开动作的明确时刻转为硬窗口；模糊“晚上到”不伪造精确时间。
+  补齐到达时间被同句午饭时间抢占的回归（先红后绿）。
+- 前端兼容相对日及单侧窗口，编辑清空日序不切换控件类型；显示未知侧不补零。
+  UI 说明活动排程限制不等于机场接驳或班次已核验。
+- 验证：`AMAP_API_KEY= OPENAI_API_KEY= .venv/bin/pytest -q`：492 passed / 3 skipped，
+  2 条既有 on_event 警告。`npm run test:workspace`：188 passed；typecheck通过。
+- `AMAP_API_KEY= OPENAI_API_KEY= NEXT_TELEMETRY_DISABLED=1 npm run test:e2e:trip-compiler -- --grep 'Relative travel windows|Recognized travel boundaries|Missing place candidates'`：
+  生产构建成功，3 passed。新增浏览器测试不注入时间响应，验证真实 Draft API
+  保存与刷新；地点 provider 仍为固定数据。首次运行发现秒格式显示不一致，修复后通过。
+- 独立复查确认时间交集、日序编辑及到达动作匹配修复；`git diff --check`通过。
+  未变更依赖；此前环境缺少 pip_audit/coverage，未声称安全审计和覆盖率达标。
+- 前端 `npm audit --omit=dev --audit-level=high` 沙箱DNS失败后授权复跑：0 vulnerabilities。
+- 仍待验收：重庆全部地点/修改/刷新整链路、休息与步行限制、机场接驳provider
+  核验、多城市真实provider和3–5位朋友结果。本批不是全部首次使用验收完成。

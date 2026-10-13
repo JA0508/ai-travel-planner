@@ -5,6 +5,18 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { TripBoundaries } from "./TripBoundaries";
 import type { FormalTripIntentContract } from "../intent-confirmation/intentTypes";
 
+test("relative windows show day and only the known side of the limit", () => {
+  const html = renderToStaticMarkup(<TripBoundaries contract={{ availability_windows: [
+    { metadata: {} as never, date: null, day: 1, start_time: "20:30", end_time: null, timezone: "Asia/Shanghai", crosses_midnight: false },
+    { metadata: {} as never, date: null, day: 3, start_time: null, end_time: "14:30", timezone: "Asia/Shanghai", crosses_midnight: false },
+  ] }} />);
+  assert.match(html, /第 1 天/);
+  assert.match(html, /20:30 起/);
+  assert.match(html, /第 3 天/);
+  assert.match(html, /14:30 前/);
+  assert.doesNotMatch(html, /00:00/);
+});
+
 test("missing boundaries remain unknown rather than free time", () => {
   const html = renderToStaticMarkup(<TripBoundaries contract={{}} />);
   assert.match(html, /这趟旅行的边界/);
@@ -22,7 +34,7 @@ test("shows server-local boundary times without timezone conversion or enforceme
   assert.match(html, /2026-11-01 20:30/);
   assert.match(html, /2026-11-03 14:30/);
   assert.match(html, /江北机场/);
-  assert.match(html, /尚未应用到路线/);
+  assert.match(html, /不代表机场接驳或交通班次已核验/);
   assert.doesNotMatch(html, /路线已满足/);
   const partial = renderToStaticMarkup(<TripBoundaries contract={{
     arrival_boundary: { ...boundary, location_text: null, timezone: "unknown" },

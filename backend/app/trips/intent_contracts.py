@@ -7,7 +7,7 @@ from typing import Any, Literal, get_args
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.services.nl_parser import parse_trip_text_fallback
+from app.services.nl_parser import extract_inline_availability_windows, parse_trip_text_fallback
 from app.trips.access import generate_intent_revision_id
 from app.trips.candidates import TripCandidateRecord
 from app.trips.digests import sha256_digest
@@ -404,17 +404,29 @@ class TravelBoundaryInput(BaseModel):
     location_text: str | None = Field(default=None, max_length=240)
 
 
+CalendarDate = date
+
+
 class AvailabilityWindowInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    date: date
-    start_time: time
-    end_time: time
+    date: CalendarDate | None = None
+    day: int | None = Field(default=None, ge=1, le=60)
+    start_time: time | None = None
+    end_time: time | None = None
     timezone: str = Field(..., min_length=1, max_length=80)
     crosses_midnight: bool = False
 
     @model_validator(mode="after")
     def validate_time_range(self) -> "AvailabilityWindowInput":
+        if (self.date is None) == (self.day is None):
+            raise ValueError("availability_requires_date_or_day")
+        if self.start_time is None and self.end_time is None:
+            raise ValueError("availability_requires_time")
+        if self.start_time is None or self.end_time is None:
+            if self.crosses_midnight:
+                raise ValueError("cross_midnight_requires_complete_range")
+            return self
         if self.end_time <= self.start_time and not self.crosses_midnight:
             raise ValueError("end_before_start")
         if self.end_time > self.start_time and self.crosses_midnight:
@@ -434,15 +446,10 @@ class TravelBoundaryIntent(BaseModel):
     location_text: str | None = Field(default=None, max_length=240)
 
 
-class AvailabilityWindowIntent(BaseModel):
+class AvailabilityWindowIntent(AvailabilityWindowInput):
     model_config = ConfigDict(extra="forbid")
 
     metadata: IntentFieldMetadata
-    date: date
-    start_time: time
-    end_time: time
-    timezone: str
-    crosses_midnight: bool = False
 
 
 class FixedEventIntent(BaseModel):
@@ -2006,6 +2013,12 @@ def _fields_from_user_text(text: str) -> list[_CandidateField]:
         fields.append(_text_field("preferences.general", preference, IntentFieldKind.SOFT, text))
     for event in parsed.fixed_events:
         fields.append(_text_field("time.fixed_events", event.model_dump(mode="json"), IntentFieldKind.HARD, text))
+    for window in extract_inline_availability_windows(text, trip_days=parsed.trip_days, weekday_day_map={}, explicit_only=True):
+        if window.day is not None and (window.available_start or window.available_end):
+            fields.append(_text_field("time.availability_windows", {
+                "day": window.day, "start_time": window.available_start,
+                "end_time": window.available_end, "timezone": "Asia/Shanghai",
+            }, IntentFieldKind.HARD, text))
     return fields
 
 
@@ -2767,9 +2780,10 @@ def _build_formal_contract(
             availability_windows.append(
                 AvailabilityWindowIntent(
                     metadata=metadata,
-                    date=raw["date"],
-                    start_time=raw["start_time"],
-                    end_time=raw["end_time"],
+                    date=raw.get("date"),
+                    day=raw.get("day"),
+                    start_time=raw.get("start_time"),
+                    end_time=raw.get("end_time"),
                     timezone=raw["timezone"],
                     crosses_midnight=raw.get("crosses_midnight", False),
                 )
@@ -3238,7 +3252,7 @@ def _formal_metadata_items(
         if boundary is not None:
             items.append((boundary.metadata, {"boundary_type": boundary.boundary_type, "local_datetime": boundary.local_datetime.isoformat()}))
     for window in contract.availability_windows:
-        items.append((window.metadata, {"date": window.date.isoformat(), "start": window.start_time.isoformat(), "end": window.end_time.isoformat()}))
+        items.append((window.metadata, window.model_dump(mode="json", exclude={"metadata"})))
     for event in contract.fixed_events:
         items.append((event.metadata, {"title": event.title, "fixed_day": event.fixed_day}))
     for place in [*contract.must_visit_places, *contract.optional_places, *contract.avoid_places]:

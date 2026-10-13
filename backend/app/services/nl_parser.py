@@ -920,10 +920,15 @@ def extract_inline_availability_windows(
     *,
     trip_days: int | None,
     weekday_day_map: dict[str, int],
+    explicit_only: bool = False,
 ) -> list[AvailabilityWindow]:
     windows: list[AvailabilityWindow] = []
 
     for clause, day, label in boundary_clauses_with_days(text, trip_days, weekday_day_map):
+        if explicit_only and not re.search(
+            r"(?:\d{1,2}[:：]\d{2}|[零一二两三四五六七八九十\d]{1,3}点半?)\s*(?:(?:之?前)(?:必须|需要|要|需)?\s*)?(?:到达|抵达|到|离开|返程|回程|回去|飞走|坐高铁|坐火车)", clause,
+        ):
+            continue
         if looks_like_arrival_clause(clause) and not looks_like_departure_clause(clause):
             start_time = extract_boundary_time(clause, kind="start")
             if start_time is not None and (day is not None or label is not None):
@@ -946,7 +951,7 @@ def extract_inline_availability_windows(
                     )
                 )
 
-        if is_unavailable_period_clause(clause):
+        if not explicit_only and is_unavailable_period_clause(clause):
             period_window = infer_period_unavailable_window(clause)
             if period_window is not None and (day is not None or label is not None):
                 available_start, available_end = period_window
@@ -1065,11 +1070,13 @@ def extract_period_token(clause: str) -> str | None:
 
 
 def extract_boundary_time(clause: str, *, kind: str) -> str | None:
-    if kind == "end":
+    if kind in {"start", "end"}:
         # Match times attached to departure/deadline actions, not meal or visit
         # times elsewhere in the sentence. The earliest explicit bound wins.
         time_pattern = r"(?:清晨|早上|上午|中午|下午|傍晚|晚上|夜里|夜晚)?\s*(?:\d{1,2}[:：]\d{2}|[零一二两三四五六七八九十\d]{1,3}点半?)"
         action_pattern = r"\s*(?:(?:之?前)(?:必须|需要|要|需)?\s*(?:到达|抵达|到)|(?:离开|返程|回程|回去|飞走|坐高铁|坐火车))"
+        if kind == "start":
+            action_pattern = r"\s*(?:到达|抵达|到)"
         attached_times = []
         for match in re.finditer(f"({time_pattern}){action_pattern}", clause):
             time_text = match.group(1)
@@ -1080,7 +1087,7 @@ def extract_boundary_time(clause: str, *, kind: str) -> str | None:
             attached_times.append(extract_explicit_time(time_text))
         valid_times = [value for value in attached_times if value and 0 <= int(value[:2]) < 24 and 0 <= int(value[3:]) < 60]
         if valid_times:
-            return min(valid_times)
+            return min(valid_times) if kind == "end" else max(valid_times)
     explicit_time = extract_explicit_time(clause)
     if explicit_time is not None:
         return explicit_time

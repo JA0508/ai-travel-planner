@@ -419,12 +419,12 @@ def _availability_windows(formal, *, trip_days: int) -> list[AvailabilityWindow]
     windows: list[AvailabilityWindow] = []
     start_date = formal.date_policy.start_date if formal.date_policy else None
     for window in formal.availability_windows:
-        if start_date is None:
+        if window.day is None and start_date is None:
             raise PlannerHandoffBlockedError("availability_window_requires_date_policy", field_id=window.metadata.field_id)
-        day = (window.date - start_date).days + 1
+        day = window.day if window.day is not None else (window.date - start_date).days + 1
         if day < 1 or day > trip_days or window.crosses_midnight:
             raise PlannerHandoffBlockedError("availability_window_outside_supported_range", field_id=window.metadata.field_id)
-        windows.append(AvailabilityWindow(day=day, available_start=window.start_time.strftime("%H:%M"), available_end=window.end_time.strftime("%H:%M")))
+        windows.append(AvailabilityWindow(day=day, available_start=window.start_time.strftime("%H:%M") if window.start_time else None, available_end=window.end_time.strftime("%H:%M") if window.end_time else None))
     for boundary, is_arrival in ((formal.arrival_boundary, True), (formal.departure_boundary, False)):
         if boundary is None:
             continue

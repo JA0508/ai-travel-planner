@@ -22,6 +22,18 @@ from app.services.planning_state_transformer import build_planning_input_state
 
 
 class NLParserStyleExtractionTests(unittest.TestCase):
+    def test_explicit_windows_exclude_vague_period_defaults(self) -> None:
+        from app.services.nl_parser import extract_inline_availability_windows
+        windows = extract_inline_availability_windows(
+            "第一天晚上到。第二天12:00吃饭且晚上离开。第三天14:30前到机场。",
+            trip_days=3, weekday_day_map={}, explicit_only=True,
+        )
+        self.assertEqual([(w.day, w.available_end) for w in windows], [(3, "14:30")])
+
+    def test_arrival_uses_time_attached_to_arrival_not_earlier_meal(self) -> None:
+        parsed = parse_trip_text_fallback("重庆三天。第一天12:00吃饭且20:30到机场。")
+        self.assertEqual(parsed.availability_windows[0].available_start, "20:30")
+
     def test_departure_deadline_preserves_shared_afternoon(self) -> None:
         parsed = parse_trip_text_fallback("去重庆玩三天。第三天下午四点离开且两点前到机场。")
         self.assertEqual(parsed.availability_windows[0].available_end, "14:00")

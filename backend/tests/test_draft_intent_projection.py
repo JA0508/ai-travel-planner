@@ -16,6 +16,67 @@ from app.trips.intent_contracts import (
 
 
 class DraftIntentProjectionTests(unittest.TestCase):
+    def test_all_day_availability_constraints_intersect_including_boundary_days(self):
+        from app.core.scheduler import select_explicit_day_windows
+        from app.schemas import AvailabilityWindow
+        from datetime import time
+        windows = [AvailabilityWindow(day=1, available_end="14:00"), AvailabilityWindow(day=2, available_start="12:00"), AvailabilityWindow(day=2, available_end="18:00"), AvailabilityWindow(day=3, available_start="13:00")]
+        self.assertEqual(select_explicit_day_windows(windows, 3), {1: (None, time(14)), 2: (time(12), time(18)), 3: (time(13), None)})
+
+    def test_relative_boundaries_survive_canonical_roundtrip_and_reach_scheduler(self):
+        from app.services.trip_compiler import build_itinerary_request
+        from app.trips.intent_contracts import SourceLinkedTripIntentEnvelope
+        envelope = compile_source_linked_intent(
+            trip_id="relative", base_revision_id=None, parent_intent_revision_id=None,
+            next_revision_number=1, created_at="2026-10-12T00:00:00Z",
+            request=CompileTripIntentRequest(base_intent_revision_id=None, direct_user_text="重庆三天。Day1 20:30到江北机场。Day3 16:30离开且14:30前到机场。"),
+            parser_result=IntentProposalParseResult(status="success", proposal=None, parser_name="test", parser_version="test"),
+            existing_trip_snapshot={}, candidates=[], candidate_workflow_states={}, candidate_preferences={},
+            place_identities=[PlaceIdentity(stable_id="fixture-hongyadong", original_name="洪崖洞", canonical_name="洪崖洞", city="重庆", ownership="must", resolution_status="verified", provider="amap", provider_place_id="fixture-hongyadong", latitude=29.563, longitude=106.572, source_fragment_ids=["fixture"])],
+        )
+        restored = SourceLinkedTripIntentEnvelope.model_validate_json(envelope.model_dump_json())
+        self.assertEqual(len(restored.formal_contract.availability_windows), 2)
+        self.assertTrue(all(w.date is None for w in restored.formal_contract.availability_windows))
+        projected = project_confirmed_draft_intent(restored)
+        self.assertTrue(all(c.source_fragment_ids for c in projected.constraints))
+        self.assertTrue(all(c.source_fragment_ids[0].startswith("direct_user_text:") for c in projected.constraints))
+        request = build_itinerary_request(projected)
+        self.assertEqual([(w.day, w.available_start, w.available_end) for w in request.availability_windows], [(1, "20:30", None), (3, None, "14:30")])
+        from app.api.routes.itinerary import build_itinerary_response
+        from datetime import time
+        itinerary = build_itinerary_response(request)
+        for day in itinerary.days:
+            for block in day.blocks:
+                for item in block.items:
+                    if day.day == 1:
+                        self.assertGreaterEqual(item.start_time, time(20, 30))
+                    if day.day == 3:
+                        self.assertLessEqual(item.end_time, time(14, 30))
+        self.assertTrue(itinerary.days[0].availability_summary.was_trimmed)
+        from app.schemas import AvailabilityWindow
+        constrained = build_itinerary_response(request.model_copy(update={"availability_windows": [AvailabilityWindow(day=2, available_start="12:00"), AvailabilityWindow(day=2, available_end="18:00")]}))
+        self.assertGreaterEqual(constrained.days[1].availability_summary.effective_start, time(12))
+        self.assertLessEqual(constrained.days[1].availability_summary.effective_end, time(18))
+        impossible = build_itinerary_response(request.model_copy(update={"availability_windows": [AvailabilityWindow(day=2, available_start="18:00"), AvailabilityWindow(day=2, available_end="12:00")]}))
+        self.assertTrue(impossible.days[1].availability_summary.was_trimmed)
+        self.assertEqual([item for block in impossible.days[1].blocks for item in block.items], [])
+        from app.trips.intent_contracts import AvailabilityWindowIntent
+        for values in ({"day": 4, "start_time": "10:00"}, {"day": 2, "start_time": "23:00", "end_time": "02:00", "crosses_midnight": True}):
+            invalid = AvailabilityWindowIntent(metadata=restored.formal_contract.availability_windows[0].metadata, timezone="Asia/Shanghai", **values)
+            modified = restored.model_copy(update={"formal_contract": restored.formal_contract.model_copy(update={"availability_windows": [invalid]})})
+            with self.assertRaises(DraftIntentProjectionError):
+                project_confirmed_draft_intent(modified)
+
+    def test_relative_window_validation_and_calendar_compatibility(self):
+        from app.trips.intent_contracts import AvailabilityWindowInput
+        from pydantic import ValidationError
+        for payload in ({"day": 0, "start_time": "10:00"}, {"day": 2}, {"day": 2, "date": "2026-10-12", "end_time": "14:30"}, {"day": 2, "start_time": "23:00", "end_time": "02:00"}):
+            with self.subTest(payload=payload), self.assertRaises(ValidationError):
+                AvailabilityWindowInput(timezone="Asia/Shanghai", **payload)
+        calendar = AvailabilityWindowInput(date="2026-10-12", start_time="10:00", end_time="16:00", timezone="Asia/Shanghai")
+        self.assertIsNone(calendar.day)
+
+
     def test_unconfirmed_required_place_never_projects_to_planning_run_input(self) -> None:
         envelope = self._envelope(
             PlaceIdentity(

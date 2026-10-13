@@ -45,6 +45,22 @@ function isExpectedStaleConflictConsole(message: string) {
   return message === "Failed to load resource: the server responded with a status of 409 (Conflict)";
 }
 
+test("Relative travel windows persist through the real Draft API", async ({ page }) => {
+  const assertNetwork = installNetworkGate(page);
+  await page.goto("/trip-compiler");
+  await page.getByLabel("这一趟，你已经知道些什么？").fill(`${VISUAL_TRIP}。Day1 20:30到机场。Day2 14:30前到机场。`);
+  await page.getByRole("button", { name: "开始编排行程" }).click();
+  const boundaries = page.getByRole("region", { name: "这趟旅行的边界" });
+  await expect(boundaries).toContainText("第 1 天");
+  await expect(boundaries).toContainText("20:30 起");
+  await expect(boundaries).toContainText("14:30 前");
+  await page.reload();
+  await expect(boundaries).toContainText("第 1 天");
+  await expect(boundaries).toContainText("20:30 起");
+  await expect(boundaries).toContainText("14:30 前");
+  assertNetwork();
+});
+
 test("Recognized travel boundaries remain inspectable after refresh without claiming route enforcement", async ({ page }) => {
   const assertNetwork = installNetworkGate(page);
   // Presentation fixture only: this does not certify natural-language extraction

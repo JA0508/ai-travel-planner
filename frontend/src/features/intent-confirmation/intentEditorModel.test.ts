@@ -1,5 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+
+test("relative day windows preserve one-sided limits without inventing dates", () => {
+  const form = emptyIntentEditForm();
+  form.availabilityWindows = [{ id: "arrival", date: "", day: "1", startTime: "20:30", endTime: "", timezone: "Asia/Shanghai", crossesMidnight: false }];
+  assert.deepEqual(buildIntentStructuredOverrides(form).availability_windows, [{ date: null, day: 1, start_time: "20:30", end_time: null, timezone: "Asia/Shanghai", crosses_midnight: false }]);
+});
+
+test("availability edits reject missing or conflicting day identity and empty limits", () => {
+  const form = emptyIntentEditForm();
+  const window = { id: "window", date: "", day: "", startTime: "", endTime: "", timezone: "Asia/Shanghai", crossesMidnight: false };
+  for (const invalid of [window, { ...window, day: "1" }, { ...window, day: "1", date: "2026-10-13", startTime: "10:00" }]) {
+    form.availabilityWindows = [invalid];
+    assert.throws(() => buildIntentStructuredOverrides(form), /Availability/);
+  }
+});
 import {
   buildIntentEditIdempotencyKey,
   buildIntentStructuredOverrides,

@@ -6,10 +6,12 @@ from app.schemas.trip_compiler import (
     TripCompilerPlace,
     TripCompilerPreference,
     TripCompilerFixedEvent,
+    TripCompilerConstraint,
     TravelIntent,
 )
 from app.schemas.itinerary import VerifiedPlaceRef
 from app.trips.intent_contracts import IntentPlannerReadyStatus, SourceLinkedTripIntentEnvelope
+from app.trips.planner_handoff import PlannerHandoffBlockedError, _availability_windows
 
 
 class DraftIntentProjectionError(ValueError):
@@ -107,11 +109,26 @@ def project_confirmed_draft_intent(envelope: SourceLinkedTripIntentEnvelope) -> 
         optional_places=optional,
         fixed_events=fixed_events,
         preferences=preferences,
-        constraints=[],
+        constraints=_time_constraints(formal, trip_days),
         avoid_items=[],
         unresolved_items=[],
         source_fragments=[],
     )
+
+
+def _time_constraints(formal, trip_days: int) -> list[TripCompilerConstraint]:
+    try:
+        windows = _availability_windows(formal, trip_days=trip_days)
+    except PlannerHandoffBlockedError as error:
+        raise DraftIntentProjectionError("draft_intent_time_window_unsupported", "时间限制超出行程范围或缺少日期，请先修正。") from error
+    metadata = [item.metadata for item in formal.availability_windows]
+    metadata.extend(item.metadata for item in (formal.arrival_boundary, formal.departure_boundary) if item)
+    return [TripCompilerConstraint(
+        stable_id=source.field_id,
+        value=f"第{window.day}天" + (f" {window.available_start} 后" if window.available_start else "") + (f" {window.available_end} 前" if window.available_end else ""),
+        kind="availability", hard=True,
+        source_fragment_ids=[ref.source_id for ref in source.source_refs],
+    ) for window, source in zip(windows, metadata, strict=True)]
 
 
 def _place(identity, *, ownership: str) -> TripCompilerPlace:

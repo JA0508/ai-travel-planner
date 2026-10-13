@@ -845,7 +845,7 @@ function IntentEditPanel({
         <div className="intent-confirmation-workspace__row-header"><strong>Availability windows</strong><button type="button" disabled={disabled} onClick={() => onChange({ ...form, availabilityWindows: [...form.availabilityWindows, { id: `window-${Date.now()}`, date: form.startDate, startTime: "", endTime: "", timezone: form.timezone, crossesMidnight: false }] })}>Add window</button></div>
         {form.availabilityWindows.map((window) => (
           <div className="intent-confirmation-workspace__item-grid" key={window.id}>
-            <input type="date" aria-label="Availability date" disabled={disabled} value={window.date} onChange={(event) => updateWindow(window.id, "date", event.target.value)} />
+            {window.day !== undefined ? <input type="number" min="1" max="60" aria-label="Availability day" disabled={disabled} value={window.day} onChange={(event) => updateWindow(window.id, "day", event.target.value)} /> : <input type="date" aria-label="Availability date" disabled={disabled} value={window.date} onChange={(event) => updateWindow(window.id, "date", event.target.value)} />}
             <input type="time" aria-label="Availability start" disabled={disabled} value={window.startTime} onChange={(event) => updateWindow(window.id, "startTime", event.target.value)} />
             <input type="time" aria-label="Availability end" disabled={disabled} value={window.endTime} onChange={(event) => updateWindow(window.id, "endTime", event.target.value)} />
             <input aria-label="Availability timezone" disabled={disabled} value={window.timezone} onChange={(event) => updateWindow(window.id, "timezone", event.target.value)} placeholder="Timezone" />
