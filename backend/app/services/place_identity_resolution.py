@@ -334,6 +334,7 @@ def _search_options(
     ranked.sort(
         key=lambda item: _candidate_rank(
             candidate_name=item[0].name,
+            candidate_type=item[0].type,
             query=keyword,
             original_name=original_name,
         ),
@@ -356,13 +357,21 @@ def _normalise_search_query(value: str | None) -> str | None:
     return normalized
 
 
-def _candidate_rank(*, candidate_name: str | None, query: str, original_name: str) -> tuple[int, int]:
+def _candidate_rank(*, candidate_name: str | None, query: str, original_name: str, candidate_type: str | None = None) -> tuple[int, int]:
     """Prioritize the current query, then the original mention, then provider order."""
 
     name = _normalise_name(candidate_name or "")
     query_key = _normalise_name(query)
     original_key = _normalise_name(original_name)
     score = 0
+    # A business named after a station is not the station itself. Only boost a
+    # matching station stem when the provider also classifies it as a station.
+    station_suffixes = ("轻轨站", "地铁站", "单轨站")
+    suffix = next((suffix for suffix in station_suffixes if query_key.endswith(suffix)), None)
+    if suffix:
+        stem = query_key[:-len(suffix)]
+        if stem and stem in name and any(token in (candidate_type or "") for token in station_suffixes):
+            score += 500
     if query_key and name == query_key:
         score += 400
     elif query_key and query_key in name:

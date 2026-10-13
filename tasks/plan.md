@@ -223,3 +223,41 @@ provider 时伪造候选或跳过 canonical-place 确认。真实provider调用
 - 前端 `npm audit --omit=dev --audit-level=high` 沙箱DNS失败后授权复跑：0 vulnerabilities。
 - 仍待验收：重庆全部地点/修改/刷新整链路、休息与步行限制、机场接驳provider
   核验、多城市真实provider和3–5位朋友结果。本批不是全部首次使用验收完成。
+
+### CQ 已授权真实地图实测 — 2026-10-13
+
+- 用户明确授权四城市使用本机已有地图额度，不新增付费；不读取/展示密钥。
+  应用正常加载既有配置；OPENAI_API_KEY为空。真实 app.main 后端，不是fixture。
+  隔离数据库 `/tmp/trip-first-use-live-qU3YMX/trips.sqlite3`，端口8028/3028。
+- HEAD `9a9a5b5`；浏览器独立上下文 `first-use-authorized-cq`；draft
+  `trip_9effc86d9d71194d8709d1dbdac430be`。输入完整重庆需求（六地点、到离开、
+  每天10点开始、步行25分钟、下午休息）；未确认任何地点，未生成正式路线。
+- 实际可见：第1天20:30起/第3天14:30前保留；六原始地点识别。
+  FUA-002：李子坝轻轨站首位“系统推荐”候选为贵云李子坝酒店，第二位美食城，
+  第三位才是李子坝(地铁站)。没有自动保存酒店，但仍违反推荐正确性验收。
+  鹅岭二厂首位为FUGGLER店，正确TESTBED2公园第四；南山一棵树无候选。
+- 根因定位：place_identity_resolution._candidate_rank只按名称包含加分，
+  酒店店名完整包含查询词，压过真实地铁站别名；下一批优先修FUA-002。
+- 证据：本线程DevTools快照uid5_60–5_69；截图由工具保存于临时目录
+  `/var/folders/w8/gtby05nx4vs3d067cfbyz9ww0000gn/T/chrome-devtools-mcp-J908EQ/screenshot.png`。
+  显式导出到项目与/tmp被DevTools权限拒绝，不伪称有项目截图文件。
+- 另完成既有固定数据4项核心E2E（Draft生成、保存响应丢失刷新、替换并保留、
+  午间固定预约保护），4 passed；不将其计为重庆真实provider全流程通过。
+
+### FUA-002 修复待真实复验 — 2026-10-13
+
+- 先补酒店名称完整包含轻轨站、真实地铁站别名的复现测试：首位酒店导致失败。
+  排序加入当前查询的站类后缀、站名词干、provider车站分类的联合匹配；
+  仅调整推荐顺序，保持ambiguous及显式确认，手动改查酒店仍返回酒店优先。
+- `AMAP_API_KEY= OPENAI_API_KEY= .venv/bin/pytest -q tests/test_place_identity_resolution.py`：
+  13 passed；独立审查通过。全后端 `pytest -q`：493 passed / 3 skipped，
+  两条既有on_event弃用警告。`git diff --check`通过。
+- 已停止旧验收后端session18478；重启加载修复的请求因自动审批服务额度
+  无法完成审核而未执行，不是应用启动失败。不绕过审批。真实地图复验未完成，
+  尚不宣称FUA-002关闭；代码和记录保留未提交，待恢复后原隔离数据库继续。
+- 后续审批恢复，真实app.main重启成功（session19620），新浏览器上下文
+  cq-ranking-recheck，draft `trip_72e64d399c317ea4fc1cd847ac8708b0`。
+  完整相同CQ输入复验：李子坝首位为“李子坝(地铁站) 2号线”，其后为1/2/3号
+  出入口，前四项无酒店；仍需显式确认。DevTools快照uid8_60–8_69为证据。
+  FUA-002推荐排序复验通过；本轮山城步道和南山一棵树均无候选，尚未生成路线。
+  前端workspace188 passed；没有更改依赖。下一步原地重试与确认完整CQ地点。

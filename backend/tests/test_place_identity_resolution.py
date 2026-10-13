@@ -37,6 +37,23 @@ class StaticPoiProvider:
 
 
 class PlaceIdentityResolutionTests(unittest.TestCase):
+    def test_station_query_prefers_station_over_hotel_containing_station_name(self) -> None:
+        class StationProvider(StaticPoiProvider):
+            def search_text(self, **_: object) -> list[PoiDiscoveryCandidate]:
+                base = super().search_text(keyword="", city="", offset=1)[0]
+                return [
+                    replace(base, name="贵云李子坝酒店(重庆李子坝轻轨站店)", type="住宿服务;宾馆酒店", provider_place_id="fixture-hotel"),
+                    replace(base, name="李子坝(地铁站)", type="交通设施服务;地铁站", provider_place_id="fixture-station"),
+                ]
+
+        identity = discover_place_identities(direct_user_text="重庆三天，想去李子坝轻轨站。", city="重庆", provider=StationProvider())[0]
+        self.assertEqual(identity.confirmation_options[0].provider_place_id, "fixture-station")
+        self.assertEqual(identity.resolution_status, "ambiguous")
+        suggestions = search_place_identity_suggestions(identity=identity, provider=StationProvider())
+        self.assertEqual(suggestions.recommended_provider_place_id, "fixture-station")
+        hotel = search_place_identity_suggestions(identity=identity, provider=StationProvider(), query="贵云李子坝酒店")
+        self.assertEqual(hotel.recommended_provider_place_id, "fixture-hotel")
+
     def test_duplicate_provider_ids_do_not_crowd_out_other_choices(self) -> None:
         class DuplicateProvider(StaticPoiProvider):
             def search_text(self, **_: object) -> list[PoiDiscoveryCandidate]:
