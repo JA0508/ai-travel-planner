@@ -2150,6 +2150,7 @@ export function PlaceDetailPanelContainer({
     }
 
     const cacheKey = buildPoiDetailCacheKey({
+      canonicalPlaceId: stop.item.canonical_place_id,
       name: stop.item.name,
       city: stop.item.city ?? resolution?.city ?? null,
       latitude: stop.item.latitude ?? null,
@@ -2174,6 +2175,7 @@ export function PlaceDetailPanelContainer({
       poiDetailEndpoint,
       {
         name: stop.item.name,
+        canonical_place_id: stop.item.canonical_place_id ?? null,
         city: stop.item.city ?? resolution?.city ?? null,
         latitude: stop.item.latitude ?? null,
         longitude: stop.item.longitude ?? null,
@@ -2208,6 +2210,7 @@ export function PlaceDetailPanelContainer({
     fixtureDetail,
     resolution?.city,
     stop.id,
+    stop.item.canonical_place_id,
     stop.item.city,
     stop.item.latitude,
     stop.item.longitude,
@@ -2790,6 +2793,7 @@ function routePreviewModeLabel(mode: RoutePreviewMode): string {
 }
 
 export function buildPoiDetailCacheKey({
+  canonicalPlaceId,
   name,
   city,
   latitude,
@@ -2797,6 +2801,7 @@ export function buildPoiDetailCacheKey({
   scheduledStartTime,
   scheduledEndTime,
 }: {
+  canonicalPlaceId?: string | null;
   name: string;
   city: string | null;
   latitude: number | null;
@@ -2805,6 +2810,7 @@ export function buildPoiDetailCacheKey({
   scheduledEndTime: string | null;
 }): string {
   return [
+    canonicalPlaceId ?? "",
     name.trim().toLowerCase(),
     city?.trim().toLowerCase() ?? "",
     latitude != null ? latitude.toFixed(6) : "",

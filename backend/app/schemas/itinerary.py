@@ -991,6 +991,7 @@ class RoutePreviewResponse(BaseModel):
 
 class POIDetailPreviewRequest(BaseModel):
     name: str = Field(..., min_length=1)
+    canonical_place_id: str | None = Field(default=None, min_length=1)
     city: str | None = None
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)

@@ -9,6 +9,42 @@ from app.services.amap_client import GeocodingError
 
 
 class POIDetailPreviewTests(unittest.TestCase):
+    def test_detail_matches_canonical_identity_instead_of_nearest_station(self) -> None:
+        request = POIDetailPreviewRequest(name="豫园", canonical_place_id="garden-id")
+        with patch("app.api.routes.itinerary.search_place_detail_candidates", return_value=[
+            {"name": "豫园(地铁站)", "provider_place_id": "station-id", "address": "10号线14号线"},
+            {"name": "豫园", "provider_place_id": "garden-id", "address": "园林地址"},
+        ]):
+            response = preview_poi_detail(request)
+        self.assertTrue(response.found)
+        self.assertEqual(response.address, "园林地址")
+
+    def test_known_identity_never_falls_back_to_same_name(self) -> None:
+        request = POIDetailPreviewRequest(name="豫园", canonical_place_id="garden-id")
+        with patch("app.api.routes.itinerary.search_place_detail_candidates", return_value=[
+            {"name": "豫园", "provider_place_id": "other-id"},
+        ]):
+            response = preview_poi_detail(request)
+        self.assertFalse(response.found)
+
+    def test_without_identity_rejects_station_substring_and_ambiguous_names(self) -> None:
+        for candidates in [
+            [{"name": "豫园(地铁站)"}],
+            [{"name": "豫园", "provider_place_id": "one"}, {"name": "豫园", "provider_place_id": "two"}],
+        ]:
+            with self.subTest(candidates=candidates), patch(
+                "app.api.routes.itinerary.search_place_detail_candidates", return_value=candidates,
+            ):
+                self.assertFalse(preview_poi_detail(POIDetailPreviewRequest(name="豫园")).found)
+
+    def test_without_identity_selects_unique_exact_name_not_first_candidate(self) -> None:
+        with patch("app.api.routes.itinerary.search_place_detail_candidates", return_value=[
+            {"name": "豫园(地铁站)"}, {"name": "豫园", "address": "园林地址"},
+        ]):
+            response = preview_poi_detail(POIDetailPreviewRequest(name="豫园"))
+        self.assertTrue(response.found)
+        self.assertEqual(response.address, "园林地址")
+
     def test_preview_poi_detail_returns_amap_card_fields(self) -> None:
         request = POIDetailPreviewRequest(
             name="天津之眼",

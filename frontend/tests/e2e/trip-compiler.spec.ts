@@ -786,6 +786,24 @@ test("Trip Compiler uses a Draft Intent revision before it creates a Planning Ru
   assertClean();
 });
 
+test("Saved roadbook sends canonical identity when requesting place facts", async ({ page }) => {
+  const requests: Array<{ name: string; canonical_place_id?: string | null }> = [];
+  await page.route("**/api/preview-poi-detail", async (route) => {
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({ json: { found: false, name: requests.at(-1)?.name, source: "amap_place_detail" } });
+  });
+  const saved = await createSavedRoadbook(page);
+  const identified = allRouteItems(saved.itinerary).filter((item) => item.canonical_place_id);
+  expect(identified.length).toBeGreaterThan(0);
+  await expect.poll(() => requests.some((request) => identified.some((item) => (
+    item.name === request.name && item.canonical_place_id === request.canonical_place_id
+  )))).toBe(true);
+  for (const request of requests) {
+    const matching = identified.filter((item) => item.name === request.name);
+    if (matching.length) expect(matching.map((item) => item.canonical_place_id)).toContain(request.canonical_place_id);
+  }
+});
+
 test("Saved roadbook keeps provider opening hours visible without claiming a booking", async ({ page }) => {
   const assertClean = installNetworkGate(page);
   await createSavedRoadbook(page);

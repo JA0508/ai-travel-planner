@@ -72,6 +72,7 @@ from app.schemas import (
 )
 from app.services.amap_direction import RoutePlanningError, get_route
 from app.services.amap_client import GeocodingError, search_place_detail_candidates
+from app.services.poi_detail_identity import select_poi_detail_candidate
 from app.services.completion_intelligence import build_completion_intelligence_summary
 from app.services.departure_recommendation import build_departure_recommendation
 from app.services.itinerary_completion_recommendation import (
@@ -295,7 +296,17 @@ def preview_poi_detail(payload: POIDetailPreviewRequest) -> POIDetailPreviewResp
             failure_reason="No Amap POI detail candidate found.",
         )
 
-    candidate = candidates[0]
+    candidate = select_poi_detail_candidate(
+        candidates, name=payload.name, canonical_place_id=payload.canonical_place_id,
+    )
+    if candidate is None:
+        return POIDetailPreviewResponse(
+            found=False,
+            name=payload.name,
+            source="amap_place_detail",
+            observed_at=observed_at,
+            failure_reason="POI detail identity could not be verified.",
+        )
     open_time = _clean_optional_text(candidate.get("open_time"))
     return POIDetailPreviewResponse(
         found=True,
