@@ -542,6 +542,7 @@ def extract_known_city(text: str) -> str | None:
     for city in sorted(COMMON_CITY_NAMES, key=len, reverse=True):
         pattern = (
             rf"(?:^|[\s，,。；;]|去|到|在|飞|抵达)"
+            rf"(?:[一二两三四五六七八九十\d]+(?:个人|人|位朋友)\s*)?"
             rf"(?P<city>{re.escape(city)})(?:市)?"
             rf"(?=$|[\s，,。；;]|\d|[零一二两三四五六七八九十]+(?:天|日)|周末|玩|旅行|旅游|出差|待)"
         )

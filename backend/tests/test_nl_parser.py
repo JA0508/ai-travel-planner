@@ -22,6 +22,34 @@ from app.services.planning_state_transformer import build_planning_input_state
 
 
 class NLParserStyleExtractionTests(unittest.TestCase):
+    def test_party_prefix_does_not_become_part_of_destination(self):
+        for prefix in ("两人", "2人", "三人", "3个人", "两位朋友"):
+            with self.subTest(prefix=prefix):
+                parsed = parse_trip_text_fallback(
+                    f"{prefix}杭州两天，第一天09:30到杭州东站，第二天18:00离开。想去西湖。"
+                )
+                self.assertEqual(parsed.city, "杭州")
+                self.assertEqual(parsed.trip_days, 2)
+
+    def test_party_prefix_city_rule_does_not_match_city_inside_poi(self):
+        from app.services.nl_parser import extract_known_city
+        for text in ("两人杭州东站", "2人上海博物馆", "三人南京路步行街", "两位朋友杭州饭店"):
+            with self.subTest(text=text):
+                self.assertIsNone(extract_known_city(text))
+
+    def test_full_hangzhou_acceptance_input_retains_city_and_duration(self):
+        parsed = parse_trip_text_fallback(
+            "两人杭州两天，第一天09:30到杭州东站，住西湖附近；第二天18:00杭州东站"
+            "离开，17:00前到站。第一天14:00–16:00中国茶叶博物馆双峰馆区固定活动不可动。"
+            "想去西湖、龙井村，午饭和下午需要坐下休息。"
+        )
+        self.assertEqual(parsed.city, "杭州")
+        self.assertEqual(parsed.trip_days, 2)
+
+    def test_hotel_name_containing_city_does_not_supply_destination(self):
+        parsed = parse_trip_text_fallback("两人住杭州饭店。")
+        self.assertIsNone(parsed.city)
+
     def test_explicit_daily_and_named_day_starts_are_availability(self):
         from app.services.nl_parser import extract_inline_availability_windows
         for text, expected in [
