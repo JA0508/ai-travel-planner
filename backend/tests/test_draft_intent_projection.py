@@ -43,6 +43,11 @@ class DraftIntentProjectionTests(unittest.TestCase):
                 self.assertEqual(bounds[last_day][1], end)
                 itinerary = build_itinerary_response(request)
                 self.assertTrue(any(block.items for day in itinerary.days for block in day.blocks))
+                if city == "上海":
+                    from app.services.constraint_planning import _metrics
+                    metrics = _metrics(itinerary, project_confirmed_draft_intent(restored))
+                    self.assertEqual([window["available_window_minutes"] for window in metrics.daily_windows], [0, 120])
+                    self.assertEqual(metrics.minimum_daily_slack_minutes, 0)
                 for day in itinerary.days:
                     if day.availability_summary.effective_start is None:
                         self.assertEqual([item for block in day.blocks for item in block.items], [])

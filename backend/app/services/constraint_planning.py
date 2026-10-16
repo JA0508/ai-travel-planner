@@ -422,6 +422,25 @@ def _refs(ids: list[str]) -> list[ConstraintSourceRef]:
 def _daily_windows(intent: TravelIntent, itinerary) -> list[dict[str, object]]:
     windows: list[dict[str, object]] = []
     for day in itinerary.days:
+        summary = day.availability_summary
+        if summary.remaining_blocks or summary.effective_start is not None or summary.was_trimmed:
+            intervals = sorted(
+                (_minutes(block.start_time.strftime("%H:%M")), _minutes(block.end_time.strftime("%H:%M")))
+                for block in summary.remaining_blocks
+            )
+            if not intervals and summary.effective_start is not None and summary.effective_end is not None:
+                intervals = [(_minutes(summary.effective_start.strftime("%H:%M")), _minutes(summary.effective_end.strftime("%H:%M")))]
+            available, previous_end = 0, 0
+            for start_minutes, end_minutes in intervals:
+                available += max(0, end_minutes - max(start_minutes, previous_end))
+                previous_end = max(previous_end, end_minutes)
+            windows.append({
+                "day": day.day,
+                "available_start": summary.effective_start.strftime("%H:%M") if summary.effective_start else None,
+                "available_end": summary.effective_end.strftime("%H:%M") if summary.effective_end else None,
+                "available_window_minutes": available,
+            })
+            continue
         start, end = "09:00", "20:00"
         if day.day == 1 and intent.date_window.get("arrival_time"):
             start = max(start, intent.date_window["arrival_time"])
