@@ -16,6 +16,46 @@ from app.trips.intent_contracts import (
 
 
 class DraftIntentProjectionTests(unittest.TestCase):
+    def test_real_city_start_requests_survive_roundtrip_and_scheduler(self):
+        from datetime import time
+        from app.api.routes.itinerary import build_itinerary_response
+        from app.services.trip_compiler import build_itinerary_request
+        from app.trips.intent_contracts import SourceLinkedTripIntentEnvelope
+        cases = [
+            ("上海", "上海两天，第一天21:30到虹桥站，住南京东路附近，第二天13:00虹桥站离开，12:00前到站。想看外滩，第二天10点开始，想吃小笼。不得把两天当作两个全天；如无法安排应解释取舍，不牺牲返程缓冲。", {1: time(21, 30), 2: time(10)}, 2, time(12)),
+            ("重庆", "重庆三日，两位朋友。Day1 20:30到江北机场，住解放碑附近，Day3 16:30离开且14:30前到机场；想去洪崖洞、解放碑、李子坝轻轨站、鹅岭二厂、山城步道、南山一棵树；喜欢火锅、小面、小吃；每天10点开始、单段步行尽量25分钟以内、下午坐下休息。", {1: time(20, 30), 2: time(10), 3: time(10)}, 3, time(14, 30)),
+        ]
+        for city, text, starts, last_day, end in cases:
+            with self.subTest(city=city):
+                envelope = compile_source_linked_intent(
+                    trip_id="start-boundary", base_revision_id=None, parent_intent_revision_id=None,
+                    next_revision_number=1, created_at="2026-10-16T00:00:00Z",
+                    request=CompileTripIntentRequest(base_intent_revision_id=None, direct_user_text=text),
+                    parser_result=IntentProposalParseResult(status="success", proposal=None, parser_name="test", parser_version="test"),
+                    existing_trip_snapshot={}, candidates=[], candidate_workflow_states={}, candidate_preferences={},
+                    place_identities=[PlaceIdentity(stable_id="fixture", original_name="景点", canonical_name="景点", city=city, ownership="must", resolution_status="verified", provider="amap", provider_place_id="fixture", latitude=31.24, longitude=121.49, source_fragment_ids=["fixture"])],
+                )
+                restored = SourceLinkedTripIntentEnvelope.model_validate_json(envelope.model_dump_json())
+                request = build_itinerary_request(project_confirmed_draft_intent(restored))
+                from app.core.scheduler import select_explicit_day_windows
+                bounds = select_explicit_day_windows(request.availability_windows, last_day)
+                self.assertEqual({day: bound[0] for day, bound in bounds.items()}, starts)
+                self.assertEqual(bounds[last_day][1], end)
+                itinerary = build_itinerary_response(request)
+                self.assertTrue(any(block.items for day in itinerary.days for block in day.blocks))
+                for day in itinerary.days:
+                    if day.availability_summary.effective_start is None:
+                        self.assertEqual([item for block in day.blocks for item in block.items], [])
+                    else:
+                        self.assertGreaterEqual(day.availability_summary.effective_start, starts[day.day])
+                    if day.day == last_day:
+                        self.assertLessEqual(day.availability_summary.effective_end, end)
+                    for block in day.blocks:
+                        for item in block.items:
+                            self.assertGreaterEqual(item.start_time, starts[day.day])
+                            if day.day == last_day:
+                                self.assertLessEqual(item.end_time, end)
+
     def test_all_day_availability_constraints_intersect_including_boundary_days(self):
         from app.core.scheduler import select_explicit_day_windows
         from app.schemas import AvailabilityWindow

@@ -925,6 +925,18 @@ def extract_inline_availability_windows(
     windows: list[AvailabilityWindow] = []
 
     for clause, day, label in boundary_clauses_with_days(text, trip_days, weekday_day_map):
+        start_match = re.fullmatch(
+            r"\s*(每天|每日|第[零一二两三四五六七八九十\d]+天|day\s*[1-9]\d*)\s*"
+            r"((?:清晨|早上|上午|中午|下午|傍晚|晚上)?\s*(?:\d{1,2}[:：]\d{2}|[零一二两三四五六七八九十\d]{1,3}点半?))"
+            r"\s*(?:才)?开始(?:游玩|游览|行程)?\s*", clause.split("、", 1)[0], re.IGNORECASE,
+        )
+        if start_match:
+            start_time = extract_explicit_time(start_match.group(2))
+            if start_time and 0 <= int(start_time[:2]) < 24 and 0 <= int(start_time[3:]) < 60:
+                if extract_period_token(start_match.group(2)) in {"下午", "傍晚", "晚上"} and int(start_time[:2]) < 12:
+                    start_time = f"{int(start_time[:2]) + 12:02d}:{start_time[3:]}"
+                days = range(1, trip_days + 1) if start_match.group(1) in {"每天", "每日"} and trip_days else ([day] if day else [])
+                windows.extend(AvailabilityWindow(day=value, label=f"第{value}天", available_start=start_time) for value in days)
         if explicit_only and not re.search(
             r"(?:\d{1,2}[:：]\d{2}|[零一二两三四五六七八九十\d]{1,3}点半?)\s*(?:(?:之?前)(?:必须|需要|要|需)?\s*)?(?:到达|抵达|到|离开|返程|回程|回去|飞走|坐高铁|坐火车)", clause,
         ):

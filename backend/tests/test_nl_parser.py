@@ -22,6 +22,27 @@ from app.services.planning_state_transformer import build_planning_input_state
 
 
 class NLParserStyleExtractionTests(unittest.TestCase):
+    def test_explicit_daily_and_named_day_starts_are_availability(self):
+        from app.services.nl_parser import extract_inline_availability_windows
+        for text, expected in [
+            ("第二天10点开始", [(2, "10:00")]),
+            ("每天10点开始", [(1, "10:00"), (2, "10:00")]),
+            ("Day2 上午10:30开始游玩", [(2, "10:30")]),
+            ("第二天下午3:00开始", [(2, "15:00")]),
+            ("第二天下午15:00开始", [(2, "15:00")]),
+            ("第二天晚上8点开始", [(2, "20:00")]),
+        ]:
+            with self.subTest(text=text):
+                windows = extract_inline_availability_windows(text, trip_days=2, weekday_day_map={}, explicit_only=True)
+                self.assertEqual([(w.day, w.available_start) for w in windows], expected)
+
+    def test_activity_starts_unknown_days_and_invalid_clocks_are_not_day_starts(self):
+        from app.services.nl_parser import extract_inline_availability_windows
+        for text in ["第二天早餐10点开始", "第二天活动10点开始", "第二天预约10点开始", "第二天电影10点开始", "第二天10点开始吃早餐", "第二天10点开始参观博物馆", "10点开始", "第二天25点开始", "第二天10:99开始"]:
+            with self.subTest(text=text):
+                self.assertEqual(extract_inline_availability_windows(text, trip_days=2, weekday_day_map={}, explicit_only=True), [])
+        self.assertEqual(extract_inline_availability_windows("每天10点开始", trip_days=None, weekday_day_map={}, explicit_only=True), [])
+
     def test_explicit_windows_exclude_vague_period_defaults(self) -> None:
         from app.services.nl_parser import extract_inline_availability_windows
         windows = extract_inline_availability_windows(
