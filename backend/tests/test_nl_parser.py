@@ -22,6 +22,38 @@ from app.services.planning_state_transformer import build_planning_input_state
 
 
 class NLParserStyleExtractionTests(unittest.TestCase):
+    def test_fixed_activity_does_not_invent_missing_times(self):
+        for timing, start in (("", None), ("14:00", "14:00")):
+            with self.subTest(timing=timing):
+                parsed = parse_trip_text_fallback(f"杭州两天。第一天{timing}中国茶叶博物馆固定活动不可动。")
+                self.assertEqual(len(parsed.fixed_events), 1)
+                self.assertEqual(parsed.fixed_events[0].name, "中国茶叶博物馆")
+                self.assertEqual(parsed.fixed_events[0].fixed_time_start, start)
+                self.assertIsNone(parsed.fixed_events[0].fixed_time_end)
+
+    def test_conditional_or_negated_fixed_activity_is_not_a_commitment(self):
+        for clause in (
+            "如果第一天14:00–16:00有固定活动就跳过西湖",
+            "第一天14:00–16:00中国茶叶博物馆不是固定活动",
+            "第一天没有固定活动", "第一天不安排固定活动",
+        ):
+            with self.subTest(clause=clause):
+                self.assertEqual(parse_trip_text_fallback(f"杭州两天。{clause}。").fixed_events, [])
+
+    def test_hangzhou_fixed_activity_retains_place_day_and_exact_time(self):
+        parsed = parse_trip_text_fallback(
+            "两人杭州两天，第一天09:30到杭州东站，住西湖附近；第二天18:00杭州东站"
+            "离开，17:00前到站。第一天14:00–16:00中国茶叶博物馆双峰馆区固定活动不可动。"
+            "想去西湖、龙井村，午饭和下午需要坐下休息。"
+        )
+        self.assertEqual([event.model_dump() for event in parsed.fixed_events], [{
+            "name": "中国茶叶博物馆双峰馆区",
+            "fixed_day": 1,
+            "fixed_time_start": "14:00",
+            "fixed_time_end": "16:00",
+            "category": "activity",
+        }])
+
     def test_party_prefix_does_not_become_part_of_destination(self):
         for prefix in ("两人", "2人", "三人", "3个人", "两位朋友"):
             with self.subTest(prefix=prefix):

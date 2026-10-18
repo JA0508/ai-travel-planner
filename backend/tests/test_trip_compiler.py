@@ -22,6 +22,33 @@ HANGZHOU_TEXT = """周末去杭州玩两天，想去西湖和灵隐寺。
 
 
 class TripCompilerContractTests(unittest.TestCase):
+    def test_hangzhou_fixed_activity_reaches_draft_with_exact_interval(self):
+        from app.trips.intent_contracts import CompileTripIntentRequest, IntentProposalParseResult, compile_source_linked_intent
+
+        text = (
+            "两人杭州两天，第一天09:30到杭州东站，住西湖附近；第二天18:00杭州东站"
+            "离开，17:00前到站。第一天14:00–16:00中国茶叶博物馆双峰馆区固定活动不可动。"
+            "想去西湖、龙井村，午饭和下午需要坐下休息。"
+        )
+        envelope = compile_source_linked_intent(
+            trip_id="fixed-activity-fixture", base_revision_id=None, parent_intent_revision_id=None,
+            next_revision_number=1, created_at="2026-10-18T00:00:00Z",
+            request=CompileTripIntentRequest(base_intent_revision_id=None, direct_user_text=text),
+            parser_result=IntentProposalParseResult(status="success", proposal=None, parser_name="test", parser_version="test"),
+            existing_trip_snapshot={}, candidates=[], candidate_workflow_states={}, candidate_preferences={},
+            place_identities=[], require_fixed_place_identity=True,
+        )
+        events = [field.value for field in envelope.fields if field.field_path == "time.fixed_events"]
+        self.assertEqual(len(events), 1)
+        event = events[0]
+        self.assertEqual(event.name, "中国茶叶博物馆双峰馆区")
+        self.assertEqual((event.fixed_day, event.fixed_time_start, event.fixed_time_end), (1, "14:00", "16:00"))
+        self.assertEqual(event.flexibility, "fixed")
+        self.assertTrue(any(
+            question.reason_code == "fixed_place_identity_not_verified" and question.blocking
+            for question in envelope.clarification_queue
+        ))
+
     def test_hangzhou_rest_preference_does_not_become_a_place(self):
         text = ("两人杭州两天，第一天09:30到杭州东站，住西湖附近；第二天18:00杭州东站离开，17:00前到站。"
                 "第一天14:00–16:00中国茶叶博物馆双峰馆区固定活动不可动。"

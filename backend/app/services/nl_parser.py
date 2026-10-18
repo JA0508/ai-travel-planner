@@ -1276,12 +1276,17 @@ def build_weekday_day_map(text: str) -> dict[str, int]:
 def looks_like_fixed_event_clause(clause: str) -> bool:
     if is_output_requirement_clause(clause):
         return False
+    if "固定活动" in clause and (
+        re.search(r"如果|假如|若|可能|不是固定活动|没有固定活动|不安排固定活动", clause)
+    ):
+        return False
     return any(
         keyword in clause
         for keyword in (
             "预约",
             "固定安排",
             "固定行程",
+            "固定活动",
             "有安排",
             "别的安排",
             "其他安排",
@@ -1350,7 +1355,11 @@ def extract_inline_fixed_events(
         )
         start_time, end_time = extract_time_range(clause)
 
-        if start_time is None and end_time is None:
+        # Newly supported explicit activities must not acquire an assumed duration.
+        if "固定活动" in clause and not re.search(r"(?:-|到|至|–|—)\s*[零一二两三四五六七八九十\d]+\s*(?:点|[:：])", clause):
+            start_time, end_time = extract_explicit_time(clause), None
+
+        if start_time is None and end_time is None and "固定活动" not in clause:
             period = extract_period_token(clause)
             if period is not None:
                 start_time, end_time = period_to_window(period)
@@ -1370,6 +1379,11 @@ def extract_inline_fixed_events(
 
 
 def extract_fixed_event_name(clause: str) -> str:
+    if "固定活动" in clause:
+        name = clean_preference_clause(clause.split("固定活动", 1)[0])
+        clock = r"(?:\d{1,2}[:：]\d{2}|[零一二两三四五六七八九十\d]{1,3}\s*点半?)"
+        name = re.sub(rf"^{clock}(?:\s*(?:-|到|至|–|—)\s*{clock})?\s*", "", name)
+        return name.strip() or "固定活动"
     if "见朋友" in clause:
         return "见朋友"
     if "见面" in clause:
