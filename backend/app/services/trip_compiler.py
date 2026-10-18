@@ -5,7 +5,7 @@ from datetime import time
 
 from app.schemas import AvailabilityWindow, ItineraryRequest, RestaurantInput, ScenicSpotInput, TravelMode
 from app.schemas.intent import ParsedTripIntentResponse
-from app.services.nl_parser import parse_trip_text
+from app.services.nl_parser import is_rest_preference_clause, parse_trip_text
 
 from app.schemas.trip_compiler import (
     SourceFragment,
@@ -272,7 +272,13 @@ def _explicit_places(text: str) -> tuple[list[str], list[str]]:
 
 
 def _split_place_names(value: str) -> list[str]:
-    cleaned = value.replace("和", "、").replace("及", "、").replace("与", "、")
+    # Classify the whole request clause before splitting conjunctions: otherwise
+    # "午饭和下午需要坐下休息" produces a spurious place named "午饭".
+    place_clauses = [
+        clause for clause in re.split(r"[，,]", value)
+        if not is_rest_preference_clause(clause)
+    ]
+    cleaned = "、".join(place_clauses).replace("和", "、").replace("及", "、").replace("与", "、")
     return [item.strip(" ：:，,。") for item in re.split(r"[、，,]", cleaned) if item.strip(" ：:，,。")]
 
 

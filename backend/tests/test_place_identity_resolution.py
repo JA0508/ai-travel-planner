@@ -37,6 +37,19 @@ class StaticPoiProvider:
 
 
 class PlaceIdentityResolutionTests(unittest.TestCase):
+    def test_rest_preference_is_not_sent_to_provider_as_a_place(self):
+        queries = []
+        class RecordingProvider(StaticPoiProvider):
+            def search_text(self, *, keyword, city, offset):
+                queries.append(keyword)
+                return super().search_text(keyword=keyword, city=city, offset=offset)
+        identities = discover_place_identities(
+            direct_user_text="两人杭州两天，想去西湖、龙井村，午饭和下午需要坐下休息。",
+            city="杭州", provider=RecordingProvider(),
+        )
+        self.assertEqual([item.original_name for item in identities], ["西湖", "龙井村"])
+        self.assertEqual(queries, ["西湖", "龙井村"])
+
     def test_station_query_prefers_station_over_hotel_containing_station_name(self) -> None:
         class StationProvider(StaticPoiProvider):
             def search_text(self, **_: object) -> list[PoiDiscoveryCandidate]:

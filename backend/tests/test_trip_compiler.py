@@ -22,6 +22,30 @@ HANGZHOU_TEXT = """周末去杭州玩两天，想去西湖和灵隐寺。
 
 
 class TripCompilerContractTests(unittest.TestCase):
+    def test_hangzhou_rest_preference_does_not_become_a_place(self):
+        text = ("两人杭州两天，第一天09:30到杭州东站，住西湖附近；第二天18:00杭州东站离开，17:00前到站。"
+                "第一天14:00–16:00中国茶叶博物馆双峰馆区固定活动不可动。"
+                "想去西湖、龙井村，午饭和下午需要坐下休息。")
+        intent = compile_travel_intent(text).intent
+        self.assertEqual([p.name for p in intent.must_visit_places], ["西湖", "龙井村"])
+        self.assertTrue(any("午饭和下午需要坐下休息" in p.value for p in intent.preferences))
+        from app.trips.intent_contracts import CompileTripIntentRequest, IntentProposalParseResult, compile_source_linked_intent
+        envelope = compile_source_linked_intent(
+            trip_id="rest-fixture", base_revision_id=None, parent_intent_revision_id=None,
+            next_revision_number=1, created_at="2026-10-17T00:00:00Z",
+            request=CompileTripIntentRequest(base_intent_revision_id=None, direct_user_text=text),
+            parser_result=IntentProposalParseResult(status="success", proposal=None, parser_name="test", parser_version="test"),
+            existing_trip_snapshot={}, candidates=[], candidate_workflow_states={}, candidate_preferences={},
+            place_identities=[],
+        )
+        preferences = [field for field in envelope.fields if field.field_path == "preferences.general"]
+        self.assertTrue(any(field.value.preference == "午饭和下午需要坐下休息" and field.status.value == "selected" for field in preferences))
+
+    def test_named_restaurant_is_not_removed_with_rest_preference(self):
+        intent = compile_travel_intent("杭州两天，想去西湖、休息一下咖啡馆、外婆家餐厅，下午需要坐下休息。").intent
+        self.assertEqual([p.name for p in intent.must_visit_places], ["西湖", "休息一下咖啡馆", "外婆家餐厅"])
+        self.assertTrue(any("下午需要坐下休息" in p.value for p in intent.preferences))
+
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()
         self.database_path = Path(self.temp_dir.name) / "trip-compiler.sqlite3"

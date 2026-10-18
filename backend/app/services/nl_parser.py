@@ -778,11 +778,21 @@ def is_seed_continuation_clause(clause: str) -> bool:
     )
 
 
+def is_rest_preference_clause(clause: str) -> bool:
+    return re.fullmatch(
+        r"\s*(?:午饭|午餐|下午|上午|晚上|每天|和|及|与|\s)*(?:需要|希望|想要|要)\s*(?:坐下)?休息\s*",
+        clause,
+    ) is not None
+
+
 def extract_inline_scenic_spots(text: str, city: str | None = None) -> list[str]:
     scenic_spots: list[str] = []
     continuing_scenic_seed = False
 
     for clause in split_text_clauses(text):
+        if is_rest_preference_clause(clause):
+            continuing_scenic_seed = False
+            continue
         if has_restaurant_seed_action(clause):
             continuing_scenic_seed = False
             continue
