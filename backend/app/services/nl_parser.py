@@ -640,6 +640,7 @@ def split_free_text_items(value: str) -> list[str]:
 
 def clean_item_text(value: str) -> str:
     cleaned = value.strip()
+    cleaned = re.sub(r"^一定(?=想去)", "", cleaned)
     cleaned = re.sub(r"^(?:城市|偏好|景点|餐厅|酒店|到达|离开|可用时间|固定(?:安排)?)\s*[:：]\s*", "", cleaned)
     cleaned = re.sub(
         r"^(?:周末|这周末|下周末|上午|中午|下午|傍晚|晚上|夜里|夜晚)?(?:我(?:们)?|咱们)?(?:已经)?(?:主要|比较|偏)?(?:还|也|再)?(?:想加上|想去|想逛|想看看|想看|想吃|喜欢|偏好|最好|希望|安排|加上|再加上|加个|再去|去|逛|看看|看|吃点|吃)\s*",
@@ -738,9 +739,15 @@ def looks_like_restaurant_name(value: str) -> bool:
     return any(keyword in normalized for keyword in RESTAURANT_NAME_HINTS)
 
 
+def is_positive_visit_context(text: str, start: int) -> bool:
+    """A mention inside a negation or planning instruction is not a place list."""
+    prefix = re.split(r"[。；;，,\n]", text[:start])[-1]
+    return re.search(r"不想?$|不是|不要|删除|移除|如果|假如|若", prefix) is None
+
+
 def has_scenic_seed_action(clause: str) -> bool:
     return any(
-        token in clause
+        (index := clause.find(token)) >= 0 and is_positive_visit_context(clause, index)
         for token in ("想去", "想逛", "想看看", "想看", "打卡", "加上", "再加上", "再去")
     )
 
@@ -752,6 +759,10 @@ def has_restaurant_seed_action(clause: str) -> bool:
 def is_seed_continuation_clause(clause: str) -> bool:
     normalized = clause.strip()
     if not normalized:
+        return False
+    if re.search(r"^(?:每天|每日|单段步行|若|如果|请说明)", normalized):
+        return False
+    if re.search(r"^(?:上午|下午|中午|晚上).*(?:需要|希望).*休息", normalized):
         return False
     return not any(
         token in normalized

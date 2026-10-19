@@ -22,6 +22,28 @@ HANGZHOU_TEXT = """周末去杭州玩两天，想去西湖和灵隐寺。
 
 
 class TripCompilerContractTests(unittest.TestCase):
+    def test_xian_planning_instructions_do_not_create_places(self):
+        text = (
+            "西安两天，第一天12:00到西安北站，第二天15:00从西安北站离开，14:00前到站。"
+            "一定想去兵马俑、陕西历史博物馆、大雁塔、西安城墙。每天10点开始，"
+            "下午需要休息1小时，单段步行尽量25分钟以内。若安排不下，请说明冲突并让我选择，"
+            "不要擅自删除必去地点，也不要牺牲返程缓冲。"
+        )
+        intent = compile_travel_intent(text).intent
+        self.assertEqual([place.name for place in intent.must_visit_places],
+                         ["兵马俑", "陕西历史博物馆", "大雁塔", "西安城墙"])
+        self.assertTrue(all(place.source_fragment_ids for place in intent.must_visit_places))
+        self.assertTrue(any("不要擅自删除必去地点" in fragment.text for fragment in intent.source_fragments))
+
+    def test_negated_or_conditional_visit_words_are_not_positive_commands(self):
+        from app.services.trip_compiler import _explicit_places
+        for clause in ("不要擅自删除必去地点", "不是必去灵隐寺", "不想去灵隐寺",
+                       "如果想去灵隐寺，请先让我确认", "若必去灵隐寺，需要再商量"):
+            with self.subTest(clause=clause):
+                self.assertEqual(_explicit_places(clause), ([], []))
+        self.assertEqual(_explicit_places("杭州两天，我想去西湖。一定想去灵隐寺。必去龙井村。"),
+                         (["西湖", "灵隐寺", "龙井村"], []))
+
     def test_hangzhou_fixed_activity_reaches_draft_with_exact_interval(self):
         from app.trips.intent_contracts import CompileTripIntentRequest, IntentProposalParseResult, compile_source_linked_intent
 

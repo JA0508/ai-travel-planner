@@ -5,7 +5,7 @@ from datetime import time
 
 from app.schemas import AvailabilityWindow, ItineraryRequest, RestaurantInput, ScenicSpotInput, TravelMode
 from app.schemas.intent import ParsedTripIntentResponse
-from app.services.nl_parser import is_rest_preference_clause, parse_trip_text
+from app.services.nl_parser import is_positive_visit_context, is_rest_preference_clause, parse_trip_text
 
 from app.schemas.trip_compiler import (
     SourceFragment,
@@ -264,6 +264,8 @@ def _explicit_places(text: str) -> tuple[list[str], list[str]]:
     must: list[str] = []
     optional: list[str] = []
     for match in re.finditer(r"(?:已经)?(?:想去|必去)([^。；;\n]+)", text):
+        if not is_positive_visit_context(text, match.start()):
+            continue
         section = re.split(r"(?:朋友推荐|但不是必须|不是必须|如果有空|另外)", match.group(1))[0]
         must.extend(_split_place_names(section))
     for match in re.finditer(r"(?:朋友推荐|推荐)([^。；;，,\n]+)", text):

@@ -13,7 +13,7 @@ from app.services.poi_discovery_provider import (
     PoiDiscoveryUnavailable,
     default_poi_discovery_provider,
 )
-from app.services.nl_parser import parse_trip_text_fallback
+from app.services.nl_parser import is_positive_visit_context, parse_trip_text_fallback
 from app.services.trip_compiler import compile_travel_intent
 from app.trips.intent_contracts import PlaceIdentity, PlaceResolutionOption
 
@@ -146,6 +146,8 @@ def _explicit_must_visit_names(text: str) -> list[str]:
 
     names: list[str] = []
     for match in re.finditer(r"(?:已经\s*(?:确定\s*)?|确定\s*)?(?:想去|必去)([^。；;\n]+)", text):
+        if not is_positive_visit_context(text, match.start()):
+            continue
         for item in re.split(r"[、，,]|(?:和|及|与)", match.group(1)):
             name = item.strip(" ：:，,。")
             if _is_explicit_place_name(name):

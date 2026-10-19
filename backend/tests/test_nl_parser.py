@@ -22,6 +22,15 @@ from app.services.planning_state_transformer import build_planning_input_state
 
 
 class NLParserStyleExtractionTests(unittest.TestCase):
+    def test_xian_place_list_stops_at_schedule_and_planning_instructions(self):
+        parsed = parse_trip_text_fallback(
+            "西安两天。一定想去兵马俑、陕西历史博物馆、大雁塔、西安城墙。"
+            "每天10点开始，下午需要休息1小时，单段步行尽量25分钟以内。"
+            "若安排不下，请说明冲突并让我选择，不要擅自删除必去地点，也不要牺牲返程缓冲。"
+        )
+        self.assertEqual(parsed.scenic_spots, ["兵马俑", "陕西历史博物馆", "大雁塔", "西安城墙"])
+        self.assertTrue(any("休息" in value for value in parsed.preferences))
+
     def test_fixed_activity_does_not_invent_missing_times(self):
         for timing, start in (("", None), ("14:00", "14:00")):
             with self.subTest(timing=timing):

@@ -37,6 +37,35 @@ class StaticPoiProvider:
 
 
 class PlaceIdentityResolutionTests(unittest.TestCase):
+    def test_legacy_place_limit_recovery_does_not_search_planning_instructions(self):
+        expected = ["兵马俑", "陕西历史博物馆", "大雁塔", "西安城墙", "大唐芙蓉园", "钟楼", "鼓楼", "碑林博物馆", "小雁塔"]
+        identities = discover_place_identities(
+            direct_user_text="西安两天，想去" + "、".join(expected) + "。不要擅自删除必去地点，也不要牺牲返程缓冲。",
+            city="西安", provider=StaticPoiProvider(),
+        )
+        self.assertEqual([item.original_name for item in identities], expected)
+
+    def test_xian_planning_instructions_are_not_place_queries(self):
+        queries = []
+
+        class RecordingProvider(StaticPoiProvider):
+            def search_text(self, *, keyword, city, offset):
+                queries.append(keyword)
+                return super().search_text(keyword=keyword, city=city, offset=offset)
+
+        identities = discover_place_identities(
+            direct_user_text=(
+                "西安两天，第一天12:00到西安北站，第二天15:00从西安北站离开，14:00前到站。"
+                "一定想去兵马俑、陕西历史博物馆、大雁塔、西安城墙。每天10点开始，"
+                "下午需要休息1小时，单段步行尽量25分钟以内。若安排不下，请说明冲突并让我选择，"
+                "不要擅自删除必去地点，也不要牺牲返程缓冲。"
+            ), city="西安", provider=RecordingProvider(),
+        )
+        expected = ["兵马俑", "陕西历史博物馆", "大雁塔", "西安城墙"]
+        self.assertEqual([item.original_name for item in identities], expected)
+        self.assertEqual(queries, expected)
+        self.assertTrue(all(item.resolution_status == "ambiguous" for item in identities))
+
     def test_rest_preference_is_not_sent_to_provider_as_a_place(self):
         queries = []
         class RecordingProvider(StaticPoiProvider):
