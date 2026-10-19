@@ -318,11 +318,19 @@ def _fixed_event_to_raw(
         raise PlannerHandoffBlockedError("fixed_event_outside_trip", field_id=fixed_event.metadata.field_id)
     start = fixed_event.start_at.time() if fixed_event.start_at else None
     end = fixed_event.end_at.time() if fixed_event.end_at else None
+    if fixed_event.start_at is None and fixed_event.end_at is None:
+        try:
+            start = time.fromisoformat(fixed_event.fixed_time_start) if fixed_event.fixed_time_start is not None else None
+            end = time.fromisoformat(fixed_event.fixed_time_end) if fixed_event.fixed_time_end is not None else None
+        except ValueError as exc:
+            raise PlannerHandoffBlockedError("fixed_event_time_range_invalid", field_id=fixed_event.metadata.field_id) from exc
     if (start is None) != (end is None):
         raise PlannerHandoffBlockedError("fixed_event_time_range_incomplete", field_id=fixed_event.metadata.field_id)
     reserved_duration_minutes = None
     if start is not None and end is not None:
         reserved_duration_minutes = (end.hour * 60 + end.minute) - (start.hour * 60 + start.minute)
+        if reserved_duration_minutes <= 0 or start.tzinfo is not None or end.tzinfo is not None:
+            raise PlannerHandoffBlockedError("fixed_event_time_range_invalid", field_id=fixed_event.metadata.field_id)
     if fixed_event.place_candidate_id:
         candidate = candidate_by_id.get(fixed_event.place_candidate_id)
         if candidate is None:

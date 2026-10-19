@@ -294,6 +294,30 @@ class PlannerHandoffTests(unittest.TestCase):
         self.assertEqual(fixed.fixed_time_end.strftime("%H:%M"), "15:30")
         self.assertIsNotNone(fixed.verified_place)
 
+        relative_event = fixed_event.model_copy(update={
+            "start_at": None, "end_at": None,
+            "fixed_time_start": "14:00", "fixed_time_end": "16:00",
+        })
+        relative_formal = formal.model_copy(update={"fixed_events": [relative_event]})
+        relative_result = build_planner_handoff_input(
+            envelope=envelope.model_copy(update={"formal_contract": relative_formal}),
+            candidates=[],
+        )
+        relative_fixed = relative_result.handoff.itinerary_request.scenic_spots[0]
+        self.assertEqual(relative_fixed.fixed_time_start.strftime("%H:%M"), "14:00")
+        self.assertEqual(relative_fixed.fixed_time_end.strftime("%H:%M"), "16:00")
+        self.assertEqual(relative_fixed.resolved_duration_minutes, 120)
+        self.assertEqual(relative_fixed.fixed_day, 2)
+        for start, end in [("14:00", None), ("invalid", "16:00"), ("16:00", "14:00"), ("14:00", "14:00")]:
+            with self.subTest(start=start, end=end):
+                invalid_event = relative_event.model_copy(update={"fixed_time_start": start, "fixed_time_end": end})
+                invalid_formal = formal.model_copy(update={"fixed_events": [invalid_event]})
+                with self.assertRaises(PlannerHandoffBlockedError):
+                    build_planner_handoff_input(
+                        envelope=envelope.model_copy(update={"formal_contract": invalid_formal}),
+                        candidates=[],
+                    )
+
     def test_handoff_reuses_verified_direct_must_places_without_import_candidates(self) -> None:
         candidate = register_verified_candidate(self.client, self.trip_id)
         intent = compile_ready_intent(self.client, self.trip_id, self.base_revision_id, candidate["id"])
