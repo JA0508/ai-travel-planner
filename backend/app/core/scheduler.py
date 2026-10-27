@@ -66,7 +66,7 @@ class Scheduler:
     - Estimate trip days if absent.
     - Place fixed items first.
     - Fill remaining slots greedily using distance as the primary heuristic.
-    - Distance guides POI selection only; travel time is not deducted from slot time in V1.
+    - Travel time reserves capacity before each flexible visit.
 
     Out of scope here:
     - Geolocation
@@ -109,7 +109,7 @@ class Scheduler:
 
         MVP note:
         - Distance is only a greedy ranking heuristic.
-        - Travel time is not yet subtracted from free-slot capacity.
+        - Travel time is reserved in addition to visit duration.
         """
         all_pois = filter_schedulable_pois(scenic_spots + restaurants)
         self.validate_inputs(all_pois, hotel, trip_days)
@@ -118,6 +118,8 @@ class Scheduler:
         planning_days = trip_days if trip_days is not None else self.estimate_trip_days(all_pois)
 
         while True:
+            if planning_days > 60:
+                raise SchedulingError("Cannot fit visits and travel within the maximum 60 planning days.")
             day_windows = self.create_day_windows(planning_days, availability_windows)
             fixed_pois, flexible_pois = self.split_fixed_and_flexible(all_pois)
             scheduled_by_day, free_slots = self.place_fixed_items(
@@ -255,7 +257,7 @@ class Scheduler:
         flexible_pois: list[NormalizedPOI] = []
 
         for poi in pois:
-            if is_fixed_poi(poi):
+            if is_fixed_poi(poi) and (poi.fixed_time_start is not None or poi.fixed_time_end is not None):
                 fixed_pois.append(poi)
             else:
                 flexible_pois.append(poi)
@@ -267,7 +269,7 @@ class Scheduler:
                 poi.name,
             )
         )
-        flexible_pois.sort(key=lambda poi: (poi.type.value, poi.name))
+        flexible_pois.sort(key=lambda poi: (poi.fixed_day or 61, poi.type.value, poi.name))
         return fixed_pois, flexible_pois
 
     def create_day_windows(
@@ -488,6 +490,8 @@ class Scheduler:
             flexible_pois,
             key=lambda poi: (poi.type.value, poi.name),
         )
+        scheduled_by_day = {day: list(items) for day, items in scheduled_by_day.items()}
+        self.validate_scheduled_connections(scheduled_by_day, travel_mode, trace_collector)
         ordered_slots = self.order_flexible_slots(
             free_slots=free_slots,
             preference_policy=preference_policy,
@@ -560,7 +564,7 @@ class Scheduler:
                     < current_block_item_count
                 ]
                 eligible_candidates = self.filter_deferred_candidates_for_slot(
-                    candidates=remaining_pois,
+                    candidates=[poi for poi in remaining_pois if poi.fixed_day in (None, slot.day)],
                     slot=current_slot,
                     future_same_day_slots=future_same_day_slots,
                     current_block_item_count=current_block_item_count,
@@ -610,8 +614,26 @@ class Scheduler:
                     preference_policy=preference_policy,
                     trace_collector=trace_collector,
                 )
+                successor = min(
+                    (item for item in scheduled_by_day.get(slot.day, [])
+                     if item.start_time >= current_slot.end_time),
+                    key=lambda item: item.start_time,
+                    default=None,
+                )
+                if successor is not None:
+                    candidate_details = [
+                        candidate for candidate in candidate_details
+                        if self.can_reach_successor(
+                            candidate[1], candidate[2], current_slot, successor,
+                            travel_mode, trace_collector,
+                        )
+                    ]
                 if not candidate_details:
                     break
+                # Hard-day visits cannot be deferred to another day by a soft ranking.
+                candidate_details = sorted(
+                    candidate_details, key=lambda candidate: candidate[1].fixed_day is None
+                )
                 _selection_rank, next_poi, travel_info = candidate_details[0]
                 selection_top_candidates = self.build_seed_selection_top_candidates(
                     candidate_details,
@@ -680,7 +702,8 @@ class Scheduler:
                         boundary_explanation.departure_anchor_influenced = True
                         boundary_explanation.departure_poi_name = next_poi.name
 
-                scheduled_end = add_minutes(current_start, next_poi.duration_minutes)
+                scheduled_start = add_minutes(current_start, scheduling_travel_minutes(travel_info))
+                scheduled_end = add_minutes(scheduled_start, next_poi.duration_minutes)
                 scheduled_by_day.setdefault(slot.day, []).append(
                     ScheduledPOI(
                         stable_id=next_poi.candidate_id,
@@ -691,9 +714,9 @@ class Scheduler:
                         longitude=next_poi.longitude,
                         duration_minutes=next_poi.duration_minutes,
                         day=slot.day,
-                        start_time=current_start,
+                        start_time=scheduled_start,
                         end_time=scheduled_end,
-                        is_fixed=False,
+                        is_fixed=next_poi.fixed_day is not None,
                         placement_reason=build_placement_reason(
                             slot=current_slot,
                             poi=next_poi,
@@ -707,7 +730,8 @@ class Scheduler:
                                 and slot.end_time == final_slot.end_time
                             ),
                         ),
-                        source_type=ScheduledPOISourceType.USER_SEED,
+                        source_type=(ScheduledPOISourceType.USER_FIXED if next_poi.fixed_day is not None
+                                     else ScheduledPOISourceType.USER_SEED),
                         source_label=(
                             "必去" if next_poi.intent_ownership == "user_must"
                             else "可调整" if next_poi.intent_ownership == "user_optional"
@@ -741,7 +765,7 @@ class Scheduler:
                             "type": next_poi.type.value,
                             "day": slot.day,
                             "block_type": slot.block_type.value,
-                            "start_time": format_time_value(current_start),
+                            "start_time": format_time_value(scheduled_start),
                             "end_time": format_time_value(scheduled_end),
                             "travel_duration_s": travel_info.get("duration_s") if travel_info else None,
                             "travel_distance_m": travel_info.get("distance_m") if travel_info else None,
@@ -752,7 +776,59 @@ class Scheduler:
 
         for day in scheduled_by_day:
             scheduled_by_day[day].sort(key=lambda item: (item.start_time, item.end_time, item.name))
+        self.validate_scheduled_connections(scheduled_by_day, travel_mode, trace_collector)
         return scheduled_by_day, boundary_explanation
+
+    def can_reach_successor(
+        self,
+        poi: NormalizedPOI,
+        incoming: dict,
+        slot: FreeSlot,
+        successor: ScheduledPOI,
+        travel_mode: TravelMode | None,
+        trace_collector: PlannerTraceCollector | None,
+    ) -> bool:
+        outgoing = self.estimate_city_travel_info(
+            origin_lat=poi.latitude, origin_lng=poi.longitude,
+            dest_lat=successor.latitude, dest_lng=successor.longitude,
+            city=poi.city, travel_mode=travel_mode, trace_collector=trace_collector,
+            origin_id=stable_candidate_id(poi), destination_id=stable_anchor_id(successor),
+        )
+        required = (scheduling_travel_minutes(incoming) + poi.duration_minutes
+                    + scheduling_travel_minutes(outgoing))
+        return required <= minutes_between(slot.start_time, successor.start_time)
+
+    def validate_scheduled_connections(
+        self,
+        scheduled_by_day: dict[int, list[ScheduledPOI]],
+        travel_mode: TravelMode | None,
+        trace_collector: PlannerTraceCollector | None,
+    ) -> None:
+        """Never move fixed events to hide an impossible connection; refresh their incoming leg."""
+        for day, items in scheduled_by_day.items():
+            ordered = sorted(items, key=lambda item: (item.start_time, item.end_time, item.name))
+            for previous, item in zip(ordered, ordered[1:]):
+                if not item.is_fixed:
+                    continue
+                travel = self.estimate_city_travel_info(
+                    origin_lat=previous.latitude, origin_lng=previous.longitude,
+                    dest_lat=item.latitude, dest_lng=item.longitude,
+                    city=item.city, travel_mode=travel_mode, trace_collector=trace_collector,
+                    origin_id=stable_anchor_id(previous), destination_id=stable_anchor_id(item),
+                )
+                if scheduling_travel_minutes(travel) > minutes_between(previous.end_time, item.start_time):
+                    raise SchedulingError(f"Travel from '{previous.name}' cannot reach fixed event '{item.name}' on day {day} in time.")
+                replacement = item.model_copy(update={
+                    "travel_from_name": previous.name,
+                    "travel_from_place_id": previous.canonical_place_id,
+                    "travel_to_place_id": item.canonical_place_id,
+                    "travel_duration_s": travel.get("duration_s"),
+                    "travel_distance_m": travel.get("distance_m"),
+                    "travel_provider": travel.get("provider"),
+                    "travel_data_status": travel.get("data_status"),
+                    "travel_calculation_status": travel.get("data_status"),
+                })
+                scheduled_by_day[day] = [replacement if existing is item else existing for existing in scheduled_by_day[day]]
 
     def filter_deferred_candidates_for_slot(
         self,
@@ -765,7 +841,8 @@ class Scheduler:
         current_block_occupied_minutes: int,
     ) -> list[NormalizedPOI]:
         fitting_candidates = [
-            poi for poi in candidates if self.fits_in_slot(poi, slot)
+            poi for poi in candidates
+            if poi.fixed_day in (None, slot.day) and self.fits_in_slot(poi, slot)
         ]
         if not fitting_candidates:
             return []
@@ -1250,17 +1327,10 @@ class Scheduler:
         travel_info: dict[str, int],
     ) -> bool:
         slot_minutes = minutes_between(slot.start_time, slot.end_time)
-        travel_minutes = max(
-            0,
-            math.ceil(int(travel_info.get("scheduling_duration_s") or 0) / 60),
-        )
+        travel_minutes = scheduling_travel_minutes(travel_info)
         if travel_minutes > 150:
             return False
-        # The current scheduler still renders travel as leg metadata rather
-        # than shifting every stop's clock time. Keep the guard conservative:
-        # block impossible cross-region jumps, but do not reject valid remote
-        # anchor trips that need a longer city transfer.
-        return poi.duration_minutes <= slot_minutes
+        return poi.duration_minutes + travel_minutes <= slot_minutes
 
     def build_seed_selection_top_candidates(
         self,
@@ -2451,16 +2521,23 @@ def get_anchor_for_slot(
     slot: FreeSlot,
 ) -> HotelStay | ScheduledPOI:
     """
-    Return the latest scheduled item in the same block before this slot, or the hotel.
+    Return the latest scheduled item on this day, retaining location across breaks.
     """
     block_items = [
         item
         for item in scheduled_items
-        if item.end_time <= slot.start_time and block_type_for_time_range(item.start_time, item.end_time) == slot.block_type
+        if item.end_time <= slot.start_time
     ]
     if not block_items:
         return hotel
     return max(block_items, key=lambda item: (item.end_time, item.start_time, item.name))
+
+
+def scheduling_travel_minutes(travel_info: dict) -> int:
+    seconds = travel_info.get("scheduling_duration_s")
+    if seconds is None or seconds < 0:
+        raise SchedulingError("Travel duration is unavailable for scheduling.")
+    return math.ceil(seconds / 60)
 
 
 def count_scheduled_items_in_block(

@@ -337,8 +337,9 @@ class SchedulerFirstPassTests(unittest.TestCase):
                 ).model_copy(
                     update={
                         "fixed_day": 1,
-                        "fixed_time_start": time(19, 0),
-                        "fixed_time_end": time(20, 0),
+                        # Leave room for the 90-minute visit AND both transfers.
+                        "fixed_time_start": time(20, 0),
+                        "fixed_time_end": time(21, 0),
                     }
                 ),
             ],
