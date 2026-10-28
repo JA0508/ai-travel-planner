@@ -1059,6 +1059,8 @@ test("Reloading after a lost route-save response recovers the saved route withou
   await page.reload();
   await expect(page.getByText("LIVING ROADBOOK / SAVED ROUTE")).toBeVisible();
   expect(selectionRequests).toBe(1);
+  await expect(page.getByText("交通数据是保存路线中的历史参考，当前交通未复核；请在出发前重新核验。")).toBeVisible();
+  await expect(page.locator(".roadbook-leg.is-confirmed")).toHaveCount(0);
 });
 
 test("Unavailable session recovery storage does not block saving a route", async ({ page }) => {

@@ -504,6 +504,16 @@ test("route preview does not present unavailable route data as a confirmed leg",
   assert.doesNotMatch(html, /路线待确认[^]*?<small>0 分钟/);
 });
 
+test("saved roadbook labels historical route values without claiming current verification", () => {
+  const original = structuredClone(itinerary);
+  const html = renderToStaticMarkup(<ExecutableRoutePreview itinerary={itinerary} variant="saved" />);
+  assert.match(html, /交通数据是保存路线中的历史参考/);
+  assert.match(html, /规划时查询结果 · 当前交通未复核/);
+  assert.match(html, /30 分钟/);
+  assert.doesNotMatch(html, /路线已确认|roadbook-leg is-confirmed/);
+  assert.deepEqual(itinerary, original);
+});
+
 test("saved roadbook preserves unavailable route uncertainty", () => {
   const unavailable = structuredClone(itinerary);
   const item = unavailable.days[0].blocks[0].items[0];

@@ -178,6 +178,8 @@ export function SavedLivingRoadbook({
         </nav>
       </header>
 
+      <p className="roadbook__verification-note" style={{ display: "block" }}>交通数据是保存路线中的历史参考，当前交通未复核；请在出发前重新核验。</p>
+
       {unconfirmedTravelLegCount ? (
         <aside className="roadbook__verification-note" aria-label="路线核验提示" role="status">
           <p>ROUTE CHECK</p>
@@ -332,14 +334,14 @@ export function SavedLivingRoadbook({
 function RoadbookLeg({ item }: { item: ScheduledItemLike }) {
   const confirmed = item.travel_data_status === "confirmed" && item.travel_duration_s != null;
   return (
-    <div className={`roadbook-leg ${confirmed ? "is-confirmed" : "is-unconfirmed"}`}>
+    <div className={`roadbook-leg ${confirmed ? "is-historical" : "is-unconfirmed"}`}>
       <span aria-hidden="true">│</span>
       <p>
         {confirmed
           ? `${formatMinutes(Math.round(item.travel_duration_s! / 60))}${item.travel_distance_m != null ? ` · ${formatDistance(item.travel_distance_m)}` : ""}`
           : "这段路线还没有确认"}
       </p>
-      <small>{confirmed ? `${item.travel_from_name} → ${item.name} · 路线已确认` : "不会把缺失的路程当作 0 分钟"}</small>
+      <small>{confirmed ? `${item.travel_from_name} → ${item.name} · 规划时查询结果 · 当前交通未复核` : "不会把缺失的路程当作 0 分钟"}</small>
     </div>
   );
 }
@@ -585,7 +587,7 @@ function shortTime(value: string): string {
 
 function routeContext(item: ScheduledItemLike): string {
   if (item.travel_data_status === "confirmed" && item.travel_duration_s != null) {
-    return `${formatMinutes(Math.round(item.travel_duration_s / 60))} · 路线已确认`;
+    return `${formatMinutes(Math.round(item.travel_duration_s / 60))} · 规划时查询结果 · 当前交通未复核`;
   }
   return "相邻路线待确认";
 }
