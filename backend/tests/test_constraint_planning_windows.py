@@ -24,7 +24,7 @@ def available(start, end):
 
 class ConstraintPlanningWindowTests(unittest.TestCase):
     def test_sh_late_arrival_empty_day_and_two_hour_day_do_not_claim_600_minutes(self):
-        itinerary = SimpleNamespace(trip_days=2, days=[
+        itinerary = SimpleNamespace(trip_days=2, planning_anchor_source=None, days=[
             day(1, DayAvailabilitySummary(was_trimmed=True)),
             day(2, available(time(10), time(12)), 60),
         ])
@@ -35,7 +35,7 @@ class ConstraintPlanningWindowTests(unittest.TestCase):
         self.assertEqual(metrics.free_buffer_minutes, 60)
 
     def test_each_days_intersected_summary_is_authoritative(self):
-        itinerary = SimpleNamespace(trip_days=3, days=[
+        itinerary = SimpleNamespace(trip_days=3, planning_anchor_source=None, days=[
             day(1, available(time(18), time(20)), 60),
             day(2, available(time(10), time(17)), 120),
             day(3, available(time(10), time(14, 30)), 60),
@@ -46,7 +46,7 @@ class ConstraintPlanningWindowTests(unittest.TestCase):
         self.assertEqual(metrics.minimum_daily_slack_minutes, 60)
 
     def test_untrimmed_legacy_summary_preserves_default_day_window(self):
-        itinerary = SimpleNamespace(trip_days=1, days=[day(1, DayAvailabilitySummary(), 60)])
+        itinerary = SimpleNamespace(trip_days=1, planning_anchor_source=None, days=[day(1, DayAvailabilitySummary(), 60)])
         metrics = _metrics(itinerary, TravelIntent(destination="上海", trip_days=1))
         self.assertEqual(metrics.daily_windows[0]["available_window_minutes"], 660)
         self.assertEqual(metrics.free_buffer_minutes, 600)
@@ -58,7 +58,7 @@ class ConstraintPlanningWindowTests(unittest.TestCase):
                 RemainingBlockWindow(block_type="afternoon", start_time=time(14), end_time=time(16)),
                 RemainingBlockWindow(block_type="afternoon", start_time=time(15), end_time=time(17)),
             ])
-        itinerary = SimpleNamespace(trip_days=1, days=[day(1, summary, 60)])
+        itinerary = SimpleNamespace(trip_days=1, planning_anchor_source=None, days=[day(1, summary, 60)])
         metrics = _metrics(itinerary, TravelIntent(destination="上海", trip_days=1))
         self.assertEqual(metrics.daily_windows[0]["available_window_minutes"], 300)
         self.assertEqual(metrics.free_buffer_minutes, 240)

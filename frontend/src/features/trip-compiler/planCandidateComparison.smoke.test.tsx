@@ -129,6 +129,9 @@ test("candidate selection does not present its internal route center as a confir
 
   assert.doesNotMatch(html, /西湖附近路线中心/);
   assert.doesNotMatch(html, /0 分钟 · 1 米/);
+  assert.doesNotMatch(html, /路程已确认|慢一点看杭州|留白更多/);
+  assert.match(html, /路上时间<\/dt><dd>待确认/);
+  assert.match(html, /每天至少留白<\/dt><dd>待确认/);
 });
 
 test("candidate selection shows the deterministic reason for a system-supplemented stop", () => {
@@ -145,6 +148,19 @@ test("candidate selection shows the deterministic reason for a system-supplement
 
   assert.match(html, /为什么补入/);
   assert.match(html, /系统为这一天补上的午饭，避开了下午的固定安排。/);
+});
+
+test("legacy complete metrics cannot override estimated legs and retain real later legs", () => {
+  const legacy = structuredClone(response);
+  const items = legacy.candidates[0].itinerary.days[0].blocks[0].items;
+  items[0].travel_data_status = "estimated";
+  items.push({ ...items[0], stable_id: "museum", name: "博物馆", travel_from_name: "西湖", travel_data_status: "confirmed" });
+  const html = renderToStaticMarkup(<PlanCandidateComparison response={legacy} selectedId="route-1" busy={false} error={null} onSelect={() => undefined} onConfirm={() => undefined} onBack={() => undefined} />);
+  assert.match(html, /部分路程待确认/);
+  assert.match(html, /西湖 → 博物馆/);
+  assert.match(html, /路上时间<\/dt><dd>待确认/);
+  assert.match(html, /每天至少留白<\/dt><dd>待确认/);
+  assert.doesNotMatch(html, /慢一点看杭州|留白更多/);
 });
 
 test("candidate selection does not invent a reason when a system-supplemented stop lacks evidence", () => {

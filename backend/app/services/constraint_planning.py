@@ -10,13 +10,13 @@ from app.schemas.plan_candidates import (
 from app.schemas.trip_compiler import TravelIntent
 from app.trips.digests import sha256_digest
 from app.trips.mutation_commands import ensure_stable_item_ids
-from app.schemas.itinerary import DayItinerary, ItineraryResponse, ScheduledPOI
+from app.schemas.itinerary import DayItinerary, ItineraryResponse, PlanningAnchorSource, ScheduledPOI
 
 
 STRATEGY_ORDER = ("balanced", "relaxed", "low_travel")
 PLANNER_POLICY_VERSION = "trip-compiler-candidates-v2"
 SNAPSHOT_CONTRACT_VERSION = "planning-snapshot-v2"
-METRIC_POLICY_VERSION = "candidate-metrics-v2"
+METRIC_POLICY_VERSION = "candidate-metrics-v3"
 STRATEGY_MANIFEST_VERSION = "candidate-strategies-v1"
 
 
@@ -274,10 +274,10 @@ def _metrics(itinerary, intent: TravelIntent) -> CandidateMetrics:
     names = {item.name for item in items}
     must = sum(place.name in names for place in intent.must_visit_places)
     optional = sum(place.name in names for place in intent.optional_places)
-    daily_route_values = [_route_duration_values(day) for day in itinerary.days]
+    daily_route_values = [_route_duration_values(day, itinerary.planning_anchor_source) for day in itinerary.days]
     route_values = [value for day_values in daily_route_values for value in day_values]
     travel_values = [value for value in route_values if value is not None]
-    travel_known = len(travel_values) == len(route_values)
+    travel_known = bool(route_values) and len(travel_values) == len(route_values)
     activity = sum(item.duration_minutes for item in items)
     daily = [sum(item.duration_minutes for block in day.blocks for item in block.items) for day in itinerary.days]
     day_windows = _daily_windows(intent, itinerary)
@@ -298,10 +298,14 @@ def _metrics(itinerary, intent: TravelIntent) -> CandidateMetrics:
     )
 
 
-def _route_duration_values(day: DayItinerary) -> list[int | None]:
+def _route_duration_values(day: DayItinerary, anchor: PlanningAnchorSource | None = None) -> list[int | None]:
     items = [item for block in day.blocks for item in block.items]
     values: list[int | None] = [
-        item.travel_duration_s
+        item.travel_duration_s if item.travel_data_status == "confirmed" and not (
+            anchor is not None
+            and anchor.source_type in {"route_soft_anchor", "fallback_poi", "route_centroid"}
+            and item.travel_from_name == anchor.source_name
+        ) else None
         for item in items
         if item.travel_from_name
     ]

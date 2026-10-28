@@ -64,7 +64,8 @@ export function PlanCandidateComparison({
   onConfirm,
   onBack,
 }: Props) {
-  const selected = response.candidates.find((candidate) => candidate.id === selectedId) ?? response.candidates[0];
+  const candidates = response.candidates.map(withConservativeTravelMetrics);
+  const selected = candidates.find((candidate) => candidate.id === selectedId) ?? candidates[0];
   const selectedHighlights = candidateHighlights(
     selected,
     response.comparison.find((item) => item.candidate_id === selected.id)?.highlights ?? [],
@@ -88,7 +89,7 @@ export function PlanCandidateComparison({
     <div className="tc-candidate-layout">
       <nav className="tc-route-directory" aria-label="路线方案目录">
         <p className="tc-eyebrow">{String(response.candidates.length).padStart(2, "0")} ROUTES</p>
-        {response.candidates.map((candidate, index) => {
+        {candidates.map((candidate, index) => {
           const active = candidate.id === selected.id;
           return <button
             type="button"
@@ -199,6 +200,23 @@ function formatMinimumDailySlack(metrics: CandidateMetrics) {
 
 function candidateHasCompleteTravelData(candidate: PlanCandidate) {
   return candidate.metrics.travel_data_completeness === "complete";
+}
+
+function withConservativeTravelMetrics(candidate: PlanCandidate): PlanCandidate {
+  const legs = candidate.itinerary.days.flatMap((day) => day.blocks.flatMap((block) => block.items))
+    .filter((item) => item.travel_from_name);
+  const known = legs.filter((item) => shouldDisplayTravelLeg(candidate.itinerary, item)
+    && item.travel_data_status === "confirmed" && item.travel_duration_s != null);
+  if (legs.length > 0 && known.length === legs.length) return candidate;
+  return {
+    ...candidate,
+    metrics: {
+      ...candidate.metrics,
+      travel_data_completeness: known.length && candidate.metrics.travel_data_completeness !== "missing" ? "partial" : "missing",
+      missing_travel_data: true,
+      total_travel_minutes: null,
+    },
+  };
 }
 
 function candidateStrategyLabel(candidate: PlanCandidate) {
