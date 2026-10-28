@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import os
 import logging
+import time
+from copy import deepcopy
 
 import requests
 
@@ -11,8 +13,25 @@ from app.core.runtime_config import get_amap_request_timeout_seconds
 AMAP_WALKING_URL = "https://restapi.amap.com/v5/direction/walking"
 AMAP_DRIVING_URL = "https://restapi.amap.com/v5/direction/driving"
 AMAP_TRANSIT_URL = "https://restapi.amap.com/v3/direction/transit/integrated"
-ROUTE_CACHE: dict[tuple[str, float, float, float, float, str | None], dict[str, object]] = {}
+# Internal reuse policy, not a guarantee of live traffic accuracy.
+ROUTE_CACHE_TTL_SECONDS = 300
+ROUTE_CACHE: dict[tuple[str, float, float, float, float, str | None], tuple[float, dict]] = {}
 logger = logging.getLogger(__name__)
+
+
+def cached_route(key: tuple) -> dict | None:
+    entry = ROUTE_CACHE.get(key)
+    if entry is None:
+        return None
+    expires_at, result = entry
+    if time.monotonic() >= expires_at:
+        ROUTE_CACHE.pop(key, None)
+        return None
+    return deepcopy(result)
+
+
+def cache_route(key: tuple, result: dict) -> None:
+    ROUTE_CACHE[key] = (time.monotonic() + ROUTE_CACHE_TTL_SECONDS, deepcopy(result))
 
 
 class RoutePlanningError(Exception):
@@ -92,9 +111,10 @@ def get_amap_v5_route(
 ) -> dict:
     api_key = require_amap_api_key()
     cache_key = route_cache_key(mode, origin_lat, origin_lng, dest_lat, dest_lng, city)
-    if cache_key in ROUTE_CACHE:
+    cached = cached_route(cache_key)
+    if cached is not None:
         logger.debug("Amap %s route cache hit.", mode)
-        return ROUTE_CACHE[cache_key]
+        return cached
 
     payload = call_amap_route_api(
         url,
@@ -132,7 +152,7 @@ def get_amap_v5_route(
     except (TypeError, ValueError) as exc:
         raise RoutePlanningError(f"{mode} route response contains invalid distance or duration.") from exc
 
-    ROUTE_CACHE[cache_key] = result
+    cache_route(cache_key, result)
     return result
 
 
@@ -153,9 +173,10 @@ def get_transit_route(
         raise RoutePlanningError("Transit route requires a city hint.")
 
     cache_key = route_cache_key("transit", origin_lat, origin_lng, dest_lat, dest_lng, normalized_city)
-    if cache_key in ROUTE_CACHE:
+    cached = cached_route(cache_key)
+    if cached is not None:
         logger.debug("Amap transit route cache hit.")
-        return ROUTE_CACHE[cache_key]
+        return cached
 
     payload = call_amap_route_api(
         AMAP_TRANSIT_URL,
@@ -191,7 +212,7 @@ def get_transit_route(
     except (TypeError, ValueError) as exc:
         raise RoutePlanningError("Transit route response contains invalid distance or duration.") from exc
 
-    ROUTE_CACHE[cache_key] = result
+    cache_route(cache_key, result)
     return result
 
 
