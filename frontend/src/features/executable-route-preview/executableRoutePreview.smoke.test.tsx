@@ -141,6 +141,16 @@ test("saved roadbook does not present its internal route center as a confirmed l
   assert.doesNotMatch(html, /0 分钟 · 1 米/);
 });
 
+test("draft preview distinguishes an internal planning origin from verified travel", () => {
+  const draft = structuredClone(itinerary);
+  draft.planning_anchor_source = { source_type: "route_centroid", source_name: "西湖附近路线中心" };
+  draft.days[0].blocks[0].items[0].travel_from_name = "西湖附近路线中心";
+  const html = renderToStaticMarkup(<ExecutableRoutePreview itinerary={draft} variant="draft" />);
+  assert.doesNotMatch(html, /西湖附近路线中心|路程已确认/);
+  assert.match(html, /实际出发地点尚未确认/);
+  assert.match(html, /排程已预留移动时间，但不代表实际接驳已核验/);
+});
+
 test("saved roadbook gives first-time readers a live route-reading guide", () => {
   const html = renderToStaticMarkup(
     <ExecutableRoutePreview

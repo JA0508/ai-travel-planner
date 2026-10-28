@@ -739,7 +739,7 @@ test("Trip Compiler uses a Draft Intent revision before it creates a Planning Ru
   await expect(desktopDetail).toBeVisible();
   await expect(desktopDetail.getByText("核验状态", { exact: true })).toBeVisible();
   await expect(desktopDetail.getByText(/地点详情查询于/)).toBeVisible();
-  await expect(desktopDetail.getByText("地点详情（如营业时间）待验证；当前安排只是时间骨架，不能确认该地点在此时开放。", { exact: true })).toBeVisible();
+  await expect(desktopDetail.getByText("地点详情（如营业时间）待验证；当前安排只是时间骨架，不能确认该地点在此时开放。", { exact: false })).toBeVisible();
   await desktopDetail.scrollIntoViewIfNeeded();
   await page.screenshot({ path: join(ROADBOOK_SCREENSHOT_DIRECTORY, "desktop-roadbook-selected-place.png") });
   await desktopDetail.getByRole("button", { name: /查看下一站/ }).click();

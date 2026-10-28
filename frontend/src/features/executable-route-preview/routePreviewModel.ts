@@ -151,6 +151,11 @@ export function buildUserFacingRisks(itinerary: RoutePreviewItinerary, loads: Da
   const risks = loads
     .filter((load) => load.pace === "rushed" || load.pace === "infeasible")
     .map((load) => `第 ${load.day} 天${load.paceLabel}：${load.explanation}`);
+  if (itinerary.days.some((day) => day.blocks.some((block) => block.items.some(
+    (item) => Boolean(item.travel_from_name) && !shouldDisplayTravelLeg(itinerary, item),
+  )))) {
+    risks.push("实际出发地点尚未确认：排程已预留移动时间，但不代表实际接驳已核验；请确认出发地点后再核验路程。");
+  }
   for (const issue of itinerary.planner_realism?.issues ?? []) {
     const text = issue.detail ?? issue.description ?? issue.title;
     if (text && !risks.includes(text)) risks.push(text);
@@ -168,7 +173,8 @@ export function shouldDisplayTravelLeg(
   const isInternalRouteCenter = anchor.source_name === fromName
     && anchor.source_type !== "arrival_anchor"
     && anchor.source_type !== "provided_hotel"
-    && (anchor.source_type === "route_centroid" || anchor.source_name.includes("路线中心"));
+    && (["route_centroid", "route_soft_anchor", "fallback_poi"].includes(anchor.source_type)
+      || anchor.source_name.includes("路线中心"));
   return !isInternalRouteCenter;
 }
 

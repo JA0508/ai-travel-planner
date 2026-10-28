@@ -47,3 +47,10 @@ test("does not present an internal route-center anchor as a traveler leg", () =>
   assert.equal(shouldDisplayTravelLeg({ planning_anchor_source: { source_type: "arrival_anchor", source_name: "杭州东站" } }, { ...item, travel_from_name: "杭州东站" }), true);
   assert.equal(shouldDisplayTravelLeg({ planning_anchor_source: { source_type: "provided_hotel", source_name: "路线中心酒店" } }, { ...item, travel_from_name: "路线中心酒店" }), true);
 });
+
+test("internal anchor types do not depend on a Chinese display-name convention", () => {
+  for (const source_type of ["route_soft_anchor", "fallback_poi"]) {
+    assert.equal(shouldDisplayTravelLeg({ planning_anchor_source: { source_type, source_name: "West Lake" } }, { travel_from_name: "West Lake" }), false);
+    assert.equal(shouldDisplayTravelLeg({ planning_anchor_source: { source_type, source_name: "West Lake" } }, { travel_from_name: "Museum" }), true);
+  }
+});

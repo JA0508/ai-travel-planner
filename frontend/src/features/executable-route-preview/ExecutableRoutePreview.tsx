@@ -10,6 +10,7 @@ import {
   buildUserFacingRisks,
   formatDistance,
   formatMinutes,
+  shouldDisplayTravelLeg,
   type RoutePreviewItinerary,
 } from "./routePreviewModel";
 import { RoadbookRepairPreview } from "./RoadbookRepairPreview";
@@ -620,7 +621,7 @@ export function ExecutableRoutePreview({
             </div>
             <div className="erp-timeline">
               {day.blocks.flatMap((block) => block.items.map((item, index) => <div className="erp-timeline-row" key={`${block.block_type}-${item.stable_id ?? item.name}-${index}`}>
-                {item.travel_from_name ? <TravelLeg item={item} /> : null}
+                {shouldDisplayTravelLeg(itinerary, item) ? <TravelLeg item={item} /> : null}
                 <div className="erp-stop">
                   <time>{item.start_time}–{item.end_time}</time>
                   <div><div className="erp-stop-title"><strong>{item.name}</strong>{item.is_fixed ? <span className="erp-fixed">这段安排已固定，不会被随意改动</span> : <span className="erp-kind">{isSystemSuggested(item) ? "系统补充" : item.source_label === "必去" ? "必去" : item.source_label === "可调整" ? "可调整" : item.type === "restaurant" ? "餐食" : item.type === "hotel" ? "住宿" : "用户地点"}</span>}</div>{item.placement_reason ? <p>{item.placement_reason}</p> : <p>暂时没有可验证的安排说明。</p>}</div>
