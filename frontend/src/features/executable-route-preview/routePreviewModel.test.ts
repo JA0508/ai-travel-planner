@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildDayLoads, shouldDisplayTravelLeg } from "./routePreviewModel";
+import { buildDayLoads, shouldDisplayTravelLeg, hasCompleteDayTravelEvidence } from "./routePreviewModel";
 
 const itinerary = {
   trip_days: 2,
@@ -22,6 +22,20 @@ const itinerary = {
     { day: 2, blocks: [{ block_type: "morning" as const, start_time: "09:00", end_time: "12:00", items: [] }, { block_type: "afternoon" as const, start_time: "13:00", end_time: "18:00", items: [] }] },
   ],
 };
+
+test("daily travel completeness requires every leg, including the real origin", () => {
+  const item = { ...itinerary.days[0].blocks[0].items[0], travel_from_name: "酒店", travel_data_status: "confirmed" as const, travel_duration_s: 600 };
+  const complete = { ...itinerary, planning_anchor_source: { source_type: "provided_hotel", source_name: "酒店" }, days: [{ day: 1, blocks: [{ ...itinerary.days[0].blocks[0], items: [item] }] }] };
+  assert.equal(hasCompleteDayTravelEvidence(complete, 1), true);
+  assert.equal(hasCompleteDayTravelEvidence(complete, 2), false);
+  for (const patch of [{ travel_from_name: undefined }, { travel_duration_s: null }, { travel_duration_s: -1 }, { travel_duration_s: NaN }, { travel_data_status: "unavailable" as const }, { travel_data_status: "estimated" as const }]) {
+    const partial = { ...complete, days: [{ day: 1, blocks: [{ ...complete.days[0].blocks[0], items: [item, { ...item, ...patch }] }] }] };
+    assert.equal(hasCompleteDayTravelEvidence(partial, 1), false);
+  }
+  for (const source_type of ["route_centroid", "route_soft_anchor", "fallback_poi"]) {
+    assert.equal(hasCompleteDayTravelEvidence({ ...complete, planning_anchor_source: { source_type, source_name: "酒店" } }, 1), false);
+  }
+});
 
 test("classifies a packed day from the server-owned realism payload", () => {
   const [day] = buildDayLoads(itinerary);

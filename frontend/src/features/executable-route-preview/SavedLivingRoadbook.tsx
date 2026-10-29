@@ -16,6 +16,7 @@ import { TRIP_API_ENDPOINTS } from "@/components/trip/tripRuntimeConfig";
 import {
   formatDistance,
   formatMinutes,
+  hasCompleteDayTravelEvidence,
   shouldDisplayTravelLeg,
   type DayLoad,
   type RoutePreviewItinerary,
@@ -106,6 +107,7 @@ export function SavedLivingRoadbook({
     ? buildRelatedRouteSegmentKeys(activeStop, editableDays)
     : [];
   const selectedLoad = loads.find((load) => load.day === selectedDay) ?? null;
+  const completeTravelEvidence = hasCompleteDayTravelEvidence(itinerary, selectedDay);
   const selectedMealDay = itinerary.meal_rhythm?.days.find((day) => day.day === selectedDay) ?? null;
   const hasSafeReplacement = editableDays.some((day) => day.stops.some((stop) => isSafeReplaceEligible(stop.item)));
   const hasRelaxableDay = canRepair && loads.some((load) => load.pace === "rushed" || load.pace === "infeasible");
@@ -193,7 +195,7 @@ export function SavedLivingRoadbook({
           <p>DAY {String(selectedDay).padStart(2, "0")} / ON THE ROAD</p>
           <h2>{dayTitle(selectedDayView?.stops[0]?.item.name, selectedDayView?.stops.at(-1)?.item.name)}</h2>
         </div>
-        <p>{selectedLoad?.explanation ?? "按时间线查看停留点、移动路段和已经留好的安排。"}</p>
+        <p>{completeTravelEvidence ? selectedLoad?.explanation ?? "按时间线查看停留点、移动路段和已经留好的安排。" : "交通证据不完整，留白时间待核验。"}</p>
       </div>
 
       <aside className="roadbook__entry-guide" aria-label="阅读路线提示">
@@ -255,6 +257,7 @@ export function SavedLivingRoadbook({
 
           <RoadbookDayNote
             load={selectedLoad}
+            completeTravelEvidence={completeTravelEvidence}
             canRepair={canRepair}
             repairStatus={repairStatus}
             blocked={repairBlocked}
@@ -357,6 +360,7 @@ export function countUnconfirmedRoadbookTravelLegs(itinerary: RoutePreviewItiner
 
 function RoadbookDayNote({
   load,
+  completeTravelEvidence,
   canRepair,
   repairStatus,
   blocked,
@@ -364,6 +368,7 @@ function RoadbookDayNote({
   onRelax,
 }: {
   load: DayLoad | null;
+  completeTravelEvidence: boolean;
   canRepair: boolean;
   repairStatus: RoadbookRepairStatus;
   blocked: boolean;
@@ -383,7 +388,7 @@ function RoadbookDayNote({
       <h3>{tight ? "今天稍微赶了一点。" : "想走得更松一点？"}</h3>
       <span>
         {load
-          ? `${load.activityCount} 个停留点 · 路上约 ${formatMinutes(load.travelMinutes)}`
+          ? `${load.activityCount} 个停留点 · ${completeTravelEvidence ? `规划时路上约 ${formatMinutes(load.travelMinutes)}` : "当天总路程待确认"}`
           : "可以先查看路线，再决定是否做局部调整。"}
       </span>
       {tight && canRepair ? (

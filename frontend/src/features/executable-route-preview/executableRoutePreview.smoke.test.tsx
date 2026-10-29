@@ -514,6 +514,15 @@ test("saved roadbook labels historical route values without claiming current ver
   assert.deepEqual(itinerary, original);
 });
 
+test("saved roadbook with an internal origin hides aggregate travel and reassuring slack", () => {
+  const internal = structuredClone(itinerary);
+  internal.planning_anchor_source = { source_type: "route_centroid", source_name: "杭州东站" };
+  const html = renderToStaticMarkup(<ExecutableRoutePreview itinerary={internal} variant="saved" />);
+  assert.match(html, /当天总路程待确认/);
+  assert.match(html, /交通证据不完整，留白时间待核验/);
+  assert.doesNotMatch(html, /路上约 30 分钟|服务端已根据活动和移动时间完成负载判定/);
+});
+
 test("saved roadbook preserves unavailable route uncertainty", () => {
   const unavailable = structuredClone(itinerary);
   const item = unavailable.days[0].blocks[0].items[0];

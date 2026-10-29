@@ -147,6 +147,17 @@ export function buildDayLoads(itinerary: RoutePreviewItinerary): DayLoad[] {
   });
 }
 
+export function hasCompleteDayTravelEvidence(itinerary: RoutePreviewItinerary, day: number): boolean {
+  const items = itinerary.days.find((entry) => entry.day === day)?.blocks.flatMap((block) => block.items) ?? [];
+  return items.length > 0 && items.every((item) =>
+    shouldDisplayTravelLeg(itinerary, item)
+    && item.travel_data_status === "confirmed"
+    && item.travel_duration_s != null
+    && Number.isFinite(item.travel_duration_s)
+    && item.travel_duration_s >= 0,
+  );
+}
+
 export function buildUserFacingRisks(itinerary: RoutePreviewItinerary, loads: DayLoad[]): string[] {
   const risks = loads
     .filter((load) => load.pace === "rushed" || load.pace === "infeasible")
