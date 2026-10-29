@@ -715,7 +715,7 @@ function buildSpatialSummary(
     previousStop ? `它承接 ${previousStop.item.name}` : `它从当天起点进入路线`,
     nextStop ? `并连接到 ${nextStop.item.name}` : "并作为当天后段收口",
     inbound?.durationLabel || outbound?.durationLabel
-      ? `相邻通勤约 ${[inbound?.durationLabel, outbound?.durationLabel].filter(Boolean).join(" / ")}`
+      ? `相邻通勤参考 ${[inbound, outbound].filter((segment): segment is RouteSegmentSummary => Boolean(segment?.durationLabel)).map((segment) => `${segment.durationLabel}（${routeEvidenceSourceLabel(segment)}）`).join(" / ")}`
       : null,
   ].filter(Boolean).join("，") + "。";
 }
@@ -723,7 +723,16 @@ function buildSpatialSummary(
 function segmentEvidenceText(segment: RouteSegmentSummary): string {
   return `${segment.fromName} → ${segment.toName}${
     segment.durationLabel ? ` · ${segment.durationLabel}` : ""
-  }${segment.distanceLabel ? ` · ${segment.distanceLabel}` : ""} · ${segment.travelModeLabel}`;
+  }${segment.distanceLabel ? ` · ${segment.distanceLabel}` : ""} · ${segment.travelModeLabel} · ${routeEvidenceSourceLabel(segment)}`;
+}
+
+function routeEvidenceSourceLabel(segment: RouteSegmentSummary): string {
+  switch (segment.source) {
+    case "provider": return "本次路线查询，未写入已保存行程";
+    case "scheduled": return "规划时记录，当前未复核";
+    case "estimated": return "本地估算，未核验";
+    case "missing": return "路线数据缺失";
+  }
 }
 
 function buildRouteSegmentKey(fromStop: EditableRouteStop, toStop: EditableRouteStop): string {

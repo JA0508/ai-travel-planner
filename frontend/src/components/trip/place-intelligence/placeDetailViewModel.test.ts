@@ -15,6 +15,20 @@ import type {
   TimelineBlockType,
 } from "../MobileEditRouteWorkspace";
 
+test("route summaries distinguish fresh queries, saved records and local estimates", () => {
+  const days = makeDays();
+  const stop = days[0].stops[1];
+  for (const source of ["amap_walk", "local_estimate_walk"]) {
+    const previews = Object.fromEntries(Object.entries(routeMap(days)).map(([key, value]) => [key, { ...value, source }]));
+    const model = buildPlaceDetailViewModel({ stop, allDays: days, originLabel: "杭州东站", routePreviewMap: previews, routeMode: "walk", poiDetail: null, poiDetailState: "idle" });
+    assert.match(model.routeFit.spatialSummary, source.startsWith("local") ? /本地估算，未核验/ : /本次路线查询，未写入已保存行程/);
+    assert.match(model.evidence.find((entry) => entry.key === "inbound-segment")!.detail, source.startsWith("local") ? /本地估算，未核验/ : /本次路线查询，未写入已保存行程/);
+  }
+  const saved = buildPlaceDetailViewModel({ stop, allDays: days, originLabel: "杭州东站", routePreviewMap: {}, routeMode: "walk", poiDetail: null, poiDetailState: "idle" });
+  assert.match(saved.routeFit.spatialSummary, /规划时记录，当前未复核/);
+  assert.match(saved.evidence.find((entry) => entry.key === "inbound-segment")!.detail, /规划时记录，当前未复核/);
+});
+
 test("builds a reasonable fit with provider facts and deterministic route evidence", () => {
   const days = makeDays();
   const stop = days[0].stops[1];
