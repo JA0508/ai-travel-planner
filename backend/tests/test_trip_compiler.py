@@ -22,6 +22,17 @@ HANGZHOU_TEXT = """周末去杭州玩两天，想去西湖和灵隐寺。
 
 
 class TripCompilerContractTests(unittest.TestCase):
+    def test_arrival_is_not_misread_as_departure(self):
+        from app.services.trip_compiler import _departure_time
+        self.assertEqual(_departure_time("第三天16:30前离开"), "16:30")
+        self.assertEqual(_departure_time("第三天16:30要离开"), "16:30")
+        self.assertIsNone(_departure_time("第一天20:30到江北机场"))
+        self.assertEqual(_departure_time("第一天20:30到江北机场，第三天16:30离开且14:30前到机场"), "16:30")
+        self.assertEqual(_departure_time("第一天09:30到杭州东站，第二天18:00杭州东站离开，17:00前到站"), "18:00")
+        self.assertEqual(_departure_time("上午九点到杭州东站晚上六点离开"), "18:00")
+        self.assertIsNone(_departure_time("第一天20:30到机场后不再离开机场"))
+        self.assertEqual(_departure_time("第三天16:30从江北机场T3离开"), "16:30")
+
     def test_xian_planning_instructions_do_not_create_places(self):
         text = (
             "西安两天，第一天12:00到西安北站，第二天15:00从西安北站离开，14:00前到站。"

@@ -372,7 +372,13 @@ def _arrival_time(text: str) -> str | None:
 
 
 def _departure_time(text: str) -> str | None:
-    match = re.search(r"(下午|晚上|早上|上午)?\s*([零一二三四五六七八九十两\d]+)(?::|点)(\d{1,2})?\s*(?:前|以后)?(?:要|需)?\s*(?:回到|到|离开|坐高铁|坐火车|飞走)", text)
+    clock = r"(下午|晚上|早上|上午)?\s*([零一二三四五六七八九十两\d]+)(?::|点)(\d{1,2})?\s*"
+    # Prefer an explicit departure over a separate station-arrival deadline.
+    # Ordinary arrival (e.g. Day1 20:30到机场) is not departure evidence.
+    location = r"(?:从)?(?:(?!到|不|未|别|点|前|后|上午|下午|晚上|早上)[\u4e00-\u9fffA-Za-z]){1,20}(?:机场|车站|站)(?:T\d+|\d+号航站楼)?"
+    match = re.search(clock + rf"(?:前|以后)?(?:要|需)?\s*(?:{location})?\s*(?:离开|坐高铁|坐火车|飞走)", text)
+    if not match:
+        match = re.search(clock + r"前(?:要|需)?\s*(?:回到|到)", text)
     if not match:
         return None
     hour = _number(match.group(2))
