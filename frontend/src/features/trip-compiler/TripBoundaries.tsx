@@ -15,6 +15,7 @@ export function TripBoundaries({ contract }: { contract: BoundaryContract }) {
     <p className="tc-eyebrow">YOUR TRAVEL BOUNDARIES</p>
     <h2 id="trip-boundaries-title">这趟旅行的边界</h2>
     <p>下面是这份草稿已识别的信息，不是路线的约束核验结果。</p>
+    <p>机场接驳按驾车时长校验；这不代表公共交通班次、排队或值机时间已核验。</p>
     <dl>{boundaries.map(({ label, value }) => <div key={label}>
       <dt>{label}</dt>
       <dd>{value ? <>

@@ -53,6 +53,7 @@ from app.services.planning_run_creation import (
     create_planning_run_from_confirmed_intent,
 )
 from app.services.place_identity_resolution import (
+    discover_boundary_identities,
     PlaceIdentityResolutionError,
     confirm_place_identity,
     discover_fixed_event_identity,
@@ -370,7 +371,7 @@ class TripPersistenceService:
         place_identities = discover_place_identities(
             direct_user_text=direct_user_text,
             city=discovery_city,
-        )
+        ) + discover_boundary_identities(direct_user_text=direct_user_text, city=discovery_city)
         envelope = compile_source_linked_intent(
             trip_id=trip_id,
             base_revision_id=None,
@@ -457,7 +458,7 @@ class TripPersistenceService:
                     place_identities = discover_place_identities(
                         direct_user_text=self.repository.get_draft_source_text(trip_id=trip_id),
                         city=operation.city,
-                    )
+                    ) + discover_boundary_identities(direct_user_text=self.repository.get_draft_source_text(trip_id=trip_id), city=operation.city)
                 elif isinstance(operation, UpdateFixedEventOperation):
                     # A manually supplied booking location is new user authority.
                     # Replace only this event's provider choices; unrelated

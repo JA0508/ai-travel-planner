@@ -13,7 +13,7 @@ import { PlaceLookupRetry } from "./PlaceLookupRetry";
 import { TripBoundaries, type BoundaryContract } from "./TripBoundaries";
 
 type PlaceOption = { provider_place_id: string; canonical_name: string; address_summary?: string | null; category?: string | null };
-type PlaceIdentity = { stable_id: string; original_name: string; canonical_name?: string | null; ownership: "must" | "optional" | "fixed"; resolution_status: "verified" | "ambiguous" | "unresolved"; confirmation_options: PlaceOption[] };
+type PlaceIdentity = { stable_id: string; original_name: string; canonical_name?: string | null; ownership: "must" | "optional" | "fixed" | "arrival" | "departure"; resolution_status: "verified" | "ambiguous" | "unresolved"; confirmation_options: PlaceOption[] };
 type FormalIntent = BoundaryContract & { destinations: Array<{ city_name: string }>; date_policy?: { trip_days?: number | null } | null; pace?: { value: "relaxed" | "balanced" | "intensive" } | null; fixed_events: Array<{ title: string; fixed_day?: number | null }>; place_identities: PlaceIdentity[] };
 type Envelope = { planner_ready_status: "ready" | "ready_for_planning" | "needs_clarification" | "blocked" | "ready_with_assumptions"; formal_contract: FormalIntent; clarification_queue: Array<{ question: string; blocking: boolean }> };
 type Revision = { id: string };
@@ -369,13 +369,13 @@ function Input({ text, busy, onText, onSubmit }: { text: string; busy: boolean; 
 function Confirmation({ latest, busy, message, pendingPlaceConfirmation, onConfirmPlace, onRetryPlaceConfirmation, onPlan, onBack }: { latest: Latest; busy: boolean; message: string | null; pendingPlaceConfirmation?: PendingPlaceConfirmation; onConfirmPlace: (latest: Latest, identity: PlaceIdentity, option: PlaceOption) => void; onRetryPlaceConfirmation: (attempt: PendingPlaceConfirmation) => void; onPlan: (latest: Latest) => void; onBack: () => void }) {
   const formal = latest.envelope.formal_contract;
   const city = formal.destinations[0]?.city_name ?? "下一站";
-  const required = formal.place_identities.filter((item) => item.ownership === "must" || item.ownership === "fixed");
+  const required = formal.place_identities.filter((item) => item.ownership !== "optional");
   const unresolved = required.filter((item) => item.resolution_status !== "verified");
   const unresolvedFixed = unresolved.filter((item) => item.ownership === "fixed");
-  const canPlan = latest.envelope.planner_ready_status === "ready" || latest.envelope.planner_ready_status === "ready_for_planning";
+  const canPlan = unresolved.length === 0 && (latest.envelope.planner_ready_status === "ready" || latest.envelope.planner_ready_status === "ready_for_planning");
   const confirmationHint = unresolvedFixed.length
     ? `固定安排“${unresolvedFixed.map((item) => item.original_name).join("、")}”的地点还需要确认。`
-    : `确认 ${unresolved.length} 个必去地点后即可生成路线。`;
+    : `还有 ${unresolved.length} 个行程地点待确认（含到离开地点）。`;
   const paceLabel = { relaxed: "慢一点", balanced: "刚刚好", intensive: "走多一点" }[formal.pace?.value ?? "balanced"];
   const confirmationPending = Boolean(pendingPlaceConfirmation);
 
@@ -418,11 +418,11 @@ function Confirmation({ latest, busy, message, pendingPlaceConfirmation, onConfi
             <div className="tc-place-copy">
               {identity.resolution_status === "verified" ? <>
                 <strong>{identity.canonical_name ?? identity.original_name}</strong>
-                <small>{identity.ownership === "fixed" ? "固定安排地点" : "想去的地方"}</small>
+                <small>{identity.ownership === "arrival" ? "到达接驳地点（非景点）" : identity.ownership === "departure" ? "离开接驳地点（非景点）" : identity.ownership === "fixed" ? "固定安排地点" : "想去的地方"}</small>
                 <span className="tc-verified">已确认</span>
               </> : <>
                 <strong>{identity.original_name}</strong>
-                <small>你提到的地点 · 尚未作为路线地点保存</small>
+                <small>{identity.ownership === "arrival" || identity.ownership === "departure" ? "到离开接驳地点（非景点）· 请确认具体机场或车站" : "你提到的地点 · 尚未作为路线地点保存"}</small>
                 {identity.confirmation_options.length ? <div className="tc-place-options">
                   <p>提供商候选（系统推荐）：请选择具体地点；确认前不会加入路线。</p>
                   {identity.confirmation_options.map((option) => <button key={option.provider_place_id} type="button" disabled={busy || confirmationPending} onClick={() => onConfirmPlace(latest, identity, option)}><span><strong>{option.canonical_name}</strong><small>{option.address_summary ?? option.category ?? "地点信息"}</small></span><b aria-hidden="true">↗</b></button>)}
@@ -449,10 +449,13 @@ export function placeConfirmationFeedback(input: {
   };
 }): string {
   const unresolved = input.formal_contract.place_identities.filter((identity) => (
-    (identity.ownership === "must" || identity.ownership === "fixed")
+    identity.ownership !== "optional"
     && identity.resolution_status !== "verified"
   ));
   if (!unresolved.length) return "地点已确认。关键信息已齐全，可以生成路线。";
+  if (unresolved.some((identity) => identity.ownership === "arrival" || identity.ownership === "departure")) {
+    return "地点已确认。到离开地点仍待确认，请选择具体机场或车站后继续。";
+  }
   if (unresolved.some((identity) => identity.ownership === "fixed")) {
     return "地点已确认。固定安排地点仍待确认，确认后才能生成路线。";
   }

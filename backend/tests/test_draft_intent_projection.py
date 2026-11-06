@@ -15,6 +15,25 @@ from app.trips.intent_contracts import (
 )
 
 
+def verified_boundary_identities(city):
+    name = "虹桥站" if city == "上海" else "江北机场"
+    return [PlaceIdentity(
+        stable_id=f"fixture-{role}", original_name=name, canonical_name=name,
+        city=city, ownership=role, resolution_status="verified", provider="amap",
+        provider_place_id=f"fixture-{city}-terminal", latitude=29.72, longitude=106.64,
+        source_fragment_ids=["fixture"],
+    ) for role in ("arrival", "departure")]
+
+
+def window_only_request(projected):
+    from app.services.trip_compiler import build_itinerary_request
+    # CQ-A characterizes availability intersections independently of CQ-B route evidence.
+    request = build_itinerary_request(projected)
+    assert request.arrival_transfer is not None
+    assert request.departure_transfer is not None
+    return request.model_copy(update={"arrival_transfer": None, "departure_transfer": None})
+
+
 class DraftIntentProjectionTests(unittest.TestCase):
     def test_real_city_start_requests_survive_roundtrip_and_scheduler(self):
         from datetime import time
@@ -33,10 +52,10 @@ class DraftIntentProjectionTests(unittest.TestCase):
                     request=CompileTripIntentRequest(base_intent_revision_id=None, direct_user_text=text),
                     parser_result=IntentProposalParseResult(status="success", proposal=None, parser_name="test", parser_version="test"),
                     existing_trip_snapshot={}, candidates=[], candidate_workflow_states={}, candidate_preferences={},
-                    place_identities=[PlaceIdentity(stable_id="fixture", original_name="景点", canonical_name="景点", city=city, ownership="must", resolution_status="verified", provider="amap", provider_place_id="fixture", latitude=31.24, longitude=121.49, source_fragment_ids=["fixture"])],
+                    place_identities=[PlaceIdentity(stable_id="fixture", original_name="景点", canonical_name="景点", city=city, ownership="must", resolution_status="verified", provider="amap", provider_place_id="fixture", latitude=31.24, longitude=121.49, source_fragment_ids=["fixture"]), *verified_boundary_identities(city)],
                 )
                 restored = SourceLinkedTripIntentEnvelope.model_validate_json(envelope.model_dump_json())
-                request = build_itinerary_request(project_confirmed_draft_intent(restored))
+                request = window_only_request(project_confirmed_draft_intent(restored))
                 from app.core.scheduler import select_explicit_day_windows
                 bounds = select_explicit_day_windows(request.availability_windows, last_day)
                 self.assertEqual({day: bound[0] for day, bound in bounds.items()}, starts)
@@ -77,7 +96,7 @@ class DraftIntentProjectionTests(unittest.TestCase):
             request=CompileTripIntentRequest(base_intent_revision_id=None, direct_user_text="重庆三天。Day1 20:30到江北机场。Day3 16:30离开且14:30前到机场。"),
             parser_result=IntentProposalParseResult(status="success", proposal=None, parser_name="test", parser_version="test"),
             existing_trip_snapshot={}, candidates=[], candidate_workflow_states={}, candidate_preferences={},
-            place_identities=[PlaceIdentity(stable_id="fixture-hongyadong", original_name="洪崖洞", canonical_name="洪崖洞", city="重庆", ownership="must", resolution_status="verified", provider="amap", provider_place_id="fixture-hongyadong", latitude=29.563, longitude=106.572, source_fragment_ids=["fixture"])],
+            place_identities=[PlaceIdentity(stable_id="fixture-hongyadong", original_name="洪崖洞", canonical_name="洪崖洞", city="重庆", ownership="must", resolution_status="verified", provider="amap", provider_place_id="fixture-hongyadong", latitude=29.563, longitude=106.572, source_fragment_ids=["fixture"]), *verified_boundary_identities("重庆")],
         )
         restored = SourceLinkedTripIntentEnvelope.model_validate_json(envelope.model_dump_json())
         self.assertEqual(len(restored.formal_contract.availability_windows), 2)
@@ -85,7 +104,7 @@ class DraftIntentProjectionTests(unittest.TestCase):
         projected = project_confirmed_draft_intent(restored)
         self.assertTrue(all(c.source_fragment_ids for c in projected.constraints))
         self.assertTrue(all(c.source_fragment_ids[0].startswith("direct_user_text:") for c in projected.constraints))
-        request = build_itinerary_request(projected)
+        request = window_only_request(projected)
         self.assertEqual([(w.day, w.available_start, w.available_end) for w in request.availability_windows], [(1, "20:30", None), (3, None, "14:30")])
         from app.api.routes.itinerary import build_itinerary_response
         from datetime import time

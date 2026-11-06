@@ -54,10 +54,13 @@ test("Relative travel windows persist through the real Draft API", async ({ page
   await expect(boundaries).toContainText("第 1 天");
   await expect(boundaries).toContainText("20:30 起");
   await expect(boundaries).toContainText("14:30 前");
+  await expect(page.getByText("到离开接驳地点（非景点）· 请确认具体机场或车站").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "生成我的路线" })).toBeDisabled();
   await page.reload();
   await expect(boundaries).toContainText("第 1 天");
   await expect(boundaries).toContainText("20:30 起");
   await expect(boundaries).toContainText("14:30 前");
+  await expect(page.getByRole("button", { name: "生成我的路线" })).toBeDisabled();
   assertNetwork();
 });
 

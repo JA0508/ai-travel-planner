@@ -3,6 +3,12 @@ import test from "node:test";
 
 import { placeConfirmationFeedback } from "./TripCompilerWorkspace";
 
+test("boundary identities require explicit confirmation without becoming attractions", () => {
+  const message = placeConfirmationFeedback({ formal_contract: { place_identities: [{ ownership: "departure", resolution_status: "ambiguous" }] } });
+  assert.match(message, /到离开地点仍待确认/);
+  assert.doesNotMatch(message, /必去|齐全/);
+});
+
 test("explains when a confirmed place still leaves a fixed place unresolved", () => {
   assert.equal(
     placeConfirmationFeedback({

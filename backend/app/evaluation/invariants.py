@@ -93,12 +93,13 @@ def within_day_availability(itinerary: ItineraryResponse) -> EvaluationInvariant
 
 
 def within_arrival_departure_boundaries(itinerary: ItineraryResponse) -> EvaluationInvariantResult:
+    from app.services.verified_transfer import stored_transfer_checks_valid
     # Boundary availability is already materialized into day block windows.
     boundary = within_day_availability(itinerary)
     return EvaluationInvariantResult(
         code="WITHIN_ARRIVAL_DEPARTURE_BOUNDARIES",
-        status=boundary.status,
-        evidence=boundary.evidence,
+        status=boundary.status if stored_transfer_checks_valid(itinerary) else "fail",
+        evidence={**boundary.evidence, "transfer_check": "historical_endpoint_and_deadline_only"},
     )
 
 

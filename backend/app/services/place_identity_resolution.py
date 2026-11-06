@@ -26,6 +26,23 @@ class PlaceIdentityResolutionError(ValueError):
         self.code = code
 
 
+def discover_boundary_identities(*, direct_user_text: str, city: str | None, provider: PoiDiscoveryProvider | None = None) -> list[PlaceIdentity]:
+    from app.services.relative_travel_boundaries import extract_relative_travel_boundaries
+    active_provider = provider or default_poi_discovery_provider()
+    discovery_city = city or parse_trip_text_fallback(direct_user_text).city
+    identities = []
+    for key, boundary in extract_relative_travel_boundaries(direct_user_text).items():
+        name = boundary.get("location_text")
+        if not name:
+            continue
+        role = key.removesuffix("_boundary")
+        identities.append(_identity_from_discovery(
+            stable_id=f"boundary-{role}", original_name=name, ownership=role,
+            source_fragment_ids=[], city=discovery_city, provider=active_provider,
+        ))
+    return identities
+
+
 @dataclass(frozen=True, slots=True)
 class PlaceIdentitySuggestions:
     """Read-only provider candidates for an explicit user place search."""

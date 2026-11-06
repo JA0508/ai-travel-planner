@@ -172,13 +172,18 @@ def build_planner_handoff_input(
 
     availability_windows = _availability_windows(formal, trip_days=formal.date_policy.trip_days)
     preferences = _planner_preferences(formal)
-    for boundary in (formal.arrival_boundary, formal.departure_boundary):
+    transfers = {}
+    for role in ("arrival", "departure"):
+        boundary = getattr(formal, f"{role}_boundary")
         if boundary is not None and boundary.day is not None:
-            # Relative boundary text is not a verified airport/station identity.
-            # Do not send it through the legacy name-based geocoding fallback.
-            raise PlannerHandoffBlockedError("relative_travel_boundary_requires_verified_transfer", field_id=boundary.metadata.field_id)
+            from app.services.draft_intent_projection import DraftIntentProjectionError, _boundary_transfer
+            try:
+                transfers[f"{role}_transfer"] = _boundary_transfer(formal, role)
+            except DraftIntentProjectionError as error:
+                raise PlannerHandoffBlockedError("relative_travel_boundary_requires_verified_transfer", field_id=boundary.metadata.field_id) from error
     city = formal.destinations[0].city_name
     itinerary_request = ItineraryRequest(
+        **transfers,
         city=city,
         scenic_spots=scenic,
         restaurants=restaurants,

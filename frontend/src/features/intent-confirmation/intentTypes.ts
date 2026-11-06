@@ -281,7 +281,7 @@ export type PlaceIdentity = {
   original_name: string;
   canonical_name: string | null;
   city: string | null;
-  ownership: "must" | "optional" | "fixed";
+  ownership: "must" | "optional" | "fixed" | "arrival" | "departure";
   fixed_event_id: string | null;
   resolution_status: "verified" | "ambiguous" | "unresolved";
   provider: "amap" | null;

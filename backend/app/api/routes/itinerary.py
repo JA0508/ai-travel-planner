@@ -11,6 +11,8 @@ from typing import Annotated
 from fastapi import APIRouter, Header, HTTPException, status
 
 from app.core.scheduler import Scheduler, SchedulingError
+from app.services.amap_direction import get_route
+from app.services.verified_transfer import validate_transfer
 from app.planner.trace import (
     PlannerDecision,
     PlannerDecisionStage,
@@ -1025,8 +1027,8 @@ def build_itinerary_response(
         city=payload.city,
         trace_collector=trace_collector,
     )
-    arrival_anchor = normalize_optional_anchor(payload.arrival_anchor, city=payload.city)
-    departure_anchor = normalize_optional_anchor(payload.departure_anchor, city=payload.city)
+    arrival_anchor = (HotelStay(name=payload.arrival_transfer.place.canonical_name, city=payload.city, latitude=payload.arrival_transfer.place.latitude, longitude=payload.arrival_transfer.place.longitude) if payload.arrival_transfer else normalize_optional_anchor(payload.arrival_anchor, city=payload.city))
+    departure_anchor = (HotelStay(name=payload.departure_transfer.place.canonical_name, city=payload.city, latitude=payload.departure_transfer.place.latitude, longitude=payload.departure_transfer.place.longitude) if payload.departure_transfer else normalize_optional_anchor(payload.departure_anchor, city=payload.city))
     bootstrap_scenic, bootstrap_restaurants = build_sparse_city_bootstrap_pois(
         city=payload.city,
         preferences=payload.preferences,
@@ -1158,6 +1160,17 @@ def build_itinerary_response(
         initial_option_count=initial_completion_option_count,
         auto_filled_count=count_auto_filled_items(itinerary),
     )
+
+    transfer_checks = []
+    for role in ("arrival", "departure"):
+        boundary = getattr(payload, f"{role}_transfer")
+        if boundary is not None:
+            try:
+                transfer_checks.append(validate_transfer(itinerary, boundary, role, get_route))
+            except ValueError as error:
+                reason = ("当前活动与机场之间的驾车接驳赶不上时间限制，请调整活动时间后重试。" if str(error).endswith("_late") else "缺少机场接驳起终点，请先补全当天活动或住宿定位后重试。" if str(error).endswith("_origin_missing") else "地图服务暂时无法核验机场驾车接驳，保留当前需求，请原地重试。")
+                raise HTTPException(status_code=409, detail={"code": str(error), "message": reason}) from error
+    itinerary = itinerary.model_copy(update={"transfer_checks": transfer_checks})
 
     planning_assumptions = build_planning_assumption_summary(
         payload=payload,
@@ -1417,6 +1430,8 @@ def build_itinerary_request_from_regeneration_intent(
         travel_mode=intent.travel_mode,
         arrival_anchor=intent.arrival_anchor,
         departure_anchor=intent.departure_anchor,
+        arrival_transfer=intent.arrival_transfer,
+        departure_transfer=intent.departure_transfer,
         availability_windows=list(intent.availability_windows),
         preferences=list(intent.preferences),
         rejected_scenic_spots=list(intent.rejected_scenic_spots),
@@ -1597,6 +1612,8 @@ def build_replan_request(
         and base_intent.city
         and follow_up_intent.city.strip() != base_intent.city.strip()
     )
+    if (base_intent.arrival_transfer or base_intent.departure_transfer) and (destination_changed or follow_up_intent.arrival_anchor or follow_up_intent.departure_anchor):
+        raise HTTPException(status_code=409, detail={"code": "boundary_identity_reconfirmation_required", "message": "修改到离开地点需要重新确认机场身份，请返回需求确认后生成。"})
     base_rejected_scenic = [] if destination_changed else list(base_intent.rejected_scenic_spots)
     base_rejected_restaurants = (
         [] if destination_changed else list(base_intent.rejected_restaurants)
@@ -1683,6 +1700,8 @@ def build_replan_request(
         ]
     )
     merged_payload = ItineraryRequest(
+        arrival_transfer=base_intent.arrival_transfer,
+        departure_transfer=base_intent.departure_transfer,
         city=follow_up_intent.city or base_intent.city,
         scenic_spots=[
             *({"name": name} for name in merged_scenic),
@@ -2586,6 +2605,8 @@ def build_planning_assumption_summary(
             hotel=payload.hotel.name if payload.hotel is not None else None,
             arrival_anchor=payload.arrival_anchor,
             departure_anchor=payload.departure_anchor,
+            arrival_transfer=payload.arrival_transfer,
+            departure_transfer=payload.departure_transfer,
             availability_windows=list(payload.availability_windows),
             trip_days=trip_days_for_regeneration,
             suggested_trip_days=itinerary.trip_days,

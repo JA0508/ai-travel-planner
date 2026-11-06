@@ -108,6 +108,8 @@ def build_itinerary_request(intent: TravelIntent) -> ItineraryRequest:
         if parsed is not None:
             availability.append(parsed)
     return ItineraryRequest(
+        arrival_transfer=intent.arrival_transfer,
+        departure_transfer=intent.departure_transfer,
         city=intent.destination,
         trip_days=intent.trip_days,
         scenic_spots=scenic,

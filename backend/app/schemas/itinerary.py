@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import time
+from datetime import datetime, time
 from enum import Enum
 from typing import Any, Literal, Optional
 
@@ -57,6 +57,30 @@ class VerifiedPlaceRef(BaseModel):
     longitude: float = Field(ge=-180, le=180)
     category: str | None = None
     source_fragment_ids: list[str] = Field(default_factory=list)
+
+
+class VerifiedTravelBoundary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    day: int = Field(ge=1, le=60)
+    local_time: time
+    arrive_by_time: time | None = None
+    place: VerifiedPlaceRef
+
+    @model_validator(mode="after")
+    def validate_cutoff(self) -> "VerifiedTravelBoundary":
+        if self.arrive_by_time is not None and self.arrive_by_time > self.local_time:
+            raise ValueError("arrive_by_time cannot be later than the boundary clock")
+        return self
+
+
+class VerifiedTransferCheck(BaseModel):
+    role: Literal["arrival", "departure"]
+    boundary: VerifiedTravelBoundary
+    endpoint_latitude: float
+    endpoint_longitude: float
+    duration_seconds: int = Field(ge=0)
+    source: Literal["amap_driving"]
+    observed_at: datetime
 
 
 class RoutePreviewMode(str, Enum):
@@ -163,6 +187,8 @@ class HotelInput(BaseModel):
 
 
 class ItineraryRequest(BaseModel):
+    arrival_transfer: VerifiedTravelBoundary | None = None
+    departure_transfer: VerifiedTravelBoundary | None = None
     city: str | None = Field(
         default=None,
         min_length=1,
@@ -588,6 +614,8 @@ class UserConfirmedReplacement(BaseModel):
 
 
 class RegenerationIntentSummary(BaseModel):
+    arrival_transfer: VerifiedTravelBoundary | None = None
+    departure_transfer: VerifiedTravelBoundary | None = None
     city: str | None = None
     travel_mode: TravelMode | None = None
     hotel: str | None = None
@@ -848,6 +876,7 @@ class MealRhythmSummary(BaseModel):
 
 
 class ItineraryResponse(BaseModel):
+    transfer_checks: list[VerifiedTransferCheck] = Field(default_factory=list)
     trip_days: int = Field(..., ge=1)
     hotel: HotelStay | None = None
     planning_anchor_source: PlanningAnchorSource

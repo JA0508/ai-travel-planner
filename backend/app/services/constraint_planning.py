@@ -222,11 +222,15 @@ def generate_candidates(intent: TravelIntent) -> tuple[ConstraintGraph, list[Con
     if cores:
         return graph, cores, [], []
     candidates: list[PlanCandidate] = []
+    transfer_failure = None
     for strategy in STRATEGY_ORDER:
         request = itinerary_request_for_strategy(intent, strategy)
         try:
             itinerary = build_itinerary_response(request)
-        except Exception:
+        except Exception as error:
+            detail = getattr(error, "detail", None)
+            if isinstance(detail, dict) and "_transfer_" in detail.get("code", ""):
+                transfer_failure = error
             continue
         # Candidate snapshots are the exact source of Revision 1. Give every
         # scheduled item its stable identity before candidate hashing, selection,
@@ -245,6 +249,8 @@ def generate_candidates(intent: TravelIntent) -> tuple[ConstraintGraph, list[Con
             relaxed_constraint_ids=[f"optional:{place.stable_id}" for place in intent.optional_places] if strategy != "balanced" else [],
             unsatisfied_constraint_ids=[], metrics=metrics,
         ))
+    if not candidates and transfer_failure is not None:
+        raise transfer_failure
     frontier = _pareto_frontier(candidates)
     return graph, [], frontier, [_comparison(candidate) for candidate in frontier]
 

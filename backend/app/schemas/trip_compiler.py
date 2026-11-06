@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .itinerary import TravelMode, VerifiedPlaceRef
+from .itinerary import TravelMode, VerifiedPlaceRef, VerifiedTravelBoundary
 
 
 TripOwnership = Literal["user_fixed", "user_must", "user_optional", "system_suggested"]
@@ -105,6 +105,9 @@ class TravelIntent(BaseModel):
     """
 
     model_config = ConfigDict(extra="forbid")
+
+    arrival_transfer: VerifiedTravelBoundary | None = None
+    departure_transfer: VerifiedTravelBoundary | None = None
 
     contract_version: Literal["1"] = "1"
     destination: str | None = None
