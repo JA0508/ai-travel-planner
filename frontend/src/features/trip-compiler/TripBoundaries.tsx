@@ -18,7 +18,8 @@ export function TripBoundaries({ contract }: { contract: BoundaryContract }) {
     <dl>{boundaries.map(({ label, value }) => <div key={label}>
       <dt>{label}</dt>
       <dd>{value ? <>
-        <strong>{value.local_datetime.replace("T", " ").slice(0, 16)}</strong>
+        <strong>{value.local_datetime ? value.local_datetime.replace("T", " ").slice(0, 16) : value.day && value.local_time ? `第 ${value.day} 天 ${value.local_time.slice(0, 5)}` : "时间待确认"}</strong>
+        {value.arrive_by_time ? <span>{value.arrive_by_time.slice(0, 5)} 前到达 · 接驳待核验</span> : null}
         <span>{value.location_text || "地点尚未识别"} · {value.timezone === "unknown" ? "时区待确认" : value.timezone}</span>
       </> : <span>尚未识别，不代表没有限制</span>}</dd>
     </div>)}</dl>

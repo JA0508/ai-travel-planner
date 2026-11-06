@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+test("legacy editor blocks relative boundary submission without mutating it", () => {
+  const form = emptyIntentEditForm();
+  form.departure = { localDatetime: "", timezone: "Asia/Shanghai", flexibilityMinutes: "0", locationText: "江北机场", relativeBoundary: { metadata: {} as never, boundary_type: "departure", local_datetime: null, day: 3, local_time: "16:30", arrive_by_time: "14:30", timezone: "Asia/Shanghai", flexibility_minutes: 0, location_candidate_id: null, location_text: "江北机场" } };
+  const before = JSON.stringify(form);
+  assert.throws(() => buildIntentStructuredOverrides(form), /相对日边界暂不支持此编辑器修改/);
+  assert.equal(JSON.stringify(form), before);
+});
+
 test("relative day windows preserve one-sided limits without inventing dates", () => {
   const form = emptyIntentEditForm();
   form.availabilityWindows = [{ id: "arrival", date: "", day: "1", startTime: "20:30", endTime: "", timezone: "Asia/Shanghai", crossesMidnight: false }];

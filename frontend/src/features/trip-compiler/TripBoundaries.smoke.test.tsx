@@ -5,6 +5,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { TripBoundaries } from "./TripBoundaries";
 import type { FormalTripIntentContract } from "../intent-confirmation/intentTypes";
 
+test("relative departure keeps departure and arrive-by clocks distinct", () => {
+  const html = renderToStaticMarkup(<TripBoundaries contract={{ departure_boundary: {
+    metadata: {} as never, boundary_type: "departure", local_datetime: null, day: 3, local_time: "16:30", arrive_by_time: "14:30", timezone: "Asia/Shanghai", flexibility_minutes: 0, location_candidate_id: null, location_text: "江北机场",
+  } }} />);
+  assert.match(html, /第 3 天 16:30/);
+  assert.match(html, /14:30 前到达/);
+  assert.match(html, /不代表机场接驳或交通班次已核验/);
+});
+
 test("relative windows show day and only the known side of the limit", () => {
   const html = renderToStaticMarkup(<TripBoundaries contract={{ availability_windows: [
     { metadata: {} as never, date: null, day: 1, start_time: "20:30", end_time: null, timezone: "Asia/Shanghai", crosses_midnight: false },

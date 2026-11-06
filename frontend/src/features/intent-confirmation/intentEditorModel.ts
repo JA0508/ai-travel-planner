@@ -5,6 +5,7 @@ import type {
 } from "./intentTypes";
 
 export type BoundaryDraft = {
+  relativeBoundary?: FormalTripIntentContract["arrival_boundary"];
   localDatetime: string;
   timezone: string;
   flexibilityMinutes: string;
@@ -228,7 +229,8 @@ function boundaryFromContract(boundary: FormalTripIntentContract["arrival_bounda
     return { ...EMPTY_BOUNDARY };
   }
   return {
-    localDatetime: toDateTimeLocal(boundary.local_datetime),
+    localDatetime: boundary.local_datetime ? toDateTimeLocal(boundary.local_datetime) : "",
+    relativeBoundary: boundary.local_datetime ? undefined : boundary,
     timezone: boundary.timezone,
     flexibilityMinutes: String(boundary.flexibility_minutes),
     locationText: boundary.location_text ?? "",
@@ -236,6 +238,9 @@ function boundaryFromContract(boundary: FormalTripIntentContract["arrival_bounda
 }
 
 function boundaryToPayload(boundary: BoundaryDraft, label: string) {
+  if (boundary.relativeBoundary) {
+    throw new Error(`${label}: 相对日边界暂不支持此编辑器修改，请保留原草稿。`);
+  }
   if (!boundary.localDatetime && !boundary.timezone && !boundary.locationText) {
     return null;
   }

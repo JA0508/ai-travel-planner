@@ -397,11 +397,26 @@ class PaceIntent(BaseModel):
 class TravelBoundaryInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    local_datetime: datetime
+    local_datetime: datetime | None = None
+    day: int | None = Field(default=None, ge=1, le=60)
+    local_time: time | None = None
+    arrive_by_time: time | None = None
     timezone: str = Field(..., min_length=1, max_length=80)
     flexibility_minutes: int = Field(default=0, ge=0, le=1440)
     location_candidate_id: str | None = Field(default=None, max_length=120)
     location_text: str | None = Field(default=None, max_length=240)
+
+    @model_validator(mode="after")
+    def validate_boundary_time(self) -> "TravelBoundaryInput":
+        if self.local_datetime is not None:
+            if self.day is not None or self.local_time is not None:
+                raise ValueError("boundary_requires_one_time_representation")
+        elif self.day is None or self.local_time is None:
+            raise ValueError("boundary_requires_complete_relative_time")
+        boundary_clock = self.local_time or self.local_datetime.time()
+        if self.arrive_by_time is not None and self.arrive_by_time > boundary_clock:
+            raise ValueError("arrive_by_after_boundary")
+        return self
 
 
 CalendarDate = date
@@ -434,12 +449,11 @@ class AvailabilityWindowInput(BaseModel):
         return self
 
 
-class TravelBoundaryIntent(BaseModel):
+class TravelBoundaryIntent(TravelBoundaryInput):
     model_config = ConfigDict(extra="forbid")
 
     metadata: IntentFieldMetadata
     boundary_type: Literal["arrival", "departure"]
-    local_datetime: datetime
     timezone: str
     flexibility_minutes: int = Field(default=0, ge=0, le=1440)
     location_candidate_id: str | None = None
@@ -2001,8 +2015,17 @@ def _fields_from_payload(
 
 
 def _fields_from_user_text(text: str) -> list[_CandidateField]:
+    from pydantic import ValidationError
+    from .errors import TripError
+    from app.services.relative_travel_boundaries import extract_relative_travel_boundaries
     parsed = parse_trip_text_fallback(text)
     fields: list[_CandidateField] = []
+    for name, boundary in extract_relative_travel_boundaries(text).items():
+        try:
+            validated = TravelBoundaryInput.model_validate(boundary)
+        except ValidationError as exc:
+            raise TripError(code="travel_boundary_time_conflict", message="Travel boundary times conflict. Correct the times and retry.", status_code=409) from exc
+        fields.append(_text_field(f"trip.{name}", validated.model_dump(mode="json"), IntentFieldKind.HARD, text))
     if parsed.city:
         fields.append(_text_field("trip.city", parsed.city, IntentFieldKind.HARD, text))
     if parsed.trip_days:
@@ -2765,7 +2788,10 @@ def _build_formal_contract(
             boundary = TravelBoundaryIntent(
                 metadata=metadata,
                 boundary_type="arrival" if field.field_path == "trip.arrival_boundary" else "departure",
-                local_datetime=raw["local_datetime"],
+                local_datetime=raw.get("local_datetime"),
+                day=raw.get("day"),
+                local_time=raw.get("local_time"),
+                arrive_by_time=raw.get("arrive_by_time"),
                 timezone=raw["timezone"],
                 flexibility_minutes=raw.get("flexibility_minutes", 0),
                 location_candidate_id=raw.get("location_candidate_id"),
@@ -3250,7 +3276,7 @@ def _formal_metadata_items(
         items.append((contract.date_policy.metadata, {"trip_days": contract.date_policy.trip_days}))
     for boundary in [contract.arrival_boundary, contract.departure_boundary]:
         if boundary is not None:
-            items.append((boundary.metadata, {"boundary_type": boundary.boundary_type, "local_datetime": boundary.local_datetime.isoformat()}))
+            items.append((boundary.metadata, {"boundary_type": boundary.boundary_type, "local_datetime": boundary.local_datetime.isoformat() if boundary.local_datetime else None, "day": boundary.day, "local_time": boundary.local_time.isoformat() if boundary.local_time else None, "arrive_by_time": boundary.arrive_by_time.isoformat() if boundary.arrive_by_time else None}))
     for window in contract.availability_windows:
         items.append((window.metadata, window.model_dump(mode="json", exclude={"metadata"})))
     for event in contract.fixed_events:

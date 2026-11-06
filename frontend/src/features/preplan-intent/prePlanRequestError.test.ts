@@ -3,6 +3,13 @@ import test from "node:test";
 
 import { isStalePrePlanIntentError, plannerHandoffRecoveryAction, plannerHandoffRecoveryFieldId, plannerHandoffRecoveryPlaceStableId, previewTimedOutMessage, previewUnavailableMessage, savePreviewUnavailableMessage, userFacingPrePlanRequestError } from "./prePlanRequestError";
 
+test("relative transfer blockers explain preserved information without false retry promises", () => {
+  const message = userFacingPrePlanRequestError("planner_handoff_blocked", "generic", { reason_code: "relative_travel_boundary_requires_verified_transfer" });
+  assert.match(message, /接驳/);
+  assert.match(message, /已保留/);
+  assert.doesNotMatch(message, /generic|补充旅行日期|重新输入/);
+});
+
 test("turns a blocked direct must-place handoff into an actionable recovery message", () => {
   const message = userFacingPrePlanRequestError(
     "planner_handoff_blocked",

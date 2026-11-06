@@ -172,6 +172,11 @@ def build_planner_handoff_input(
 
     availability_windows = _availability_windows(formal, trip_days=formal.date_policy.trip_days)
     preferences = _planner_preferences(formal)
+    for boundary in (formal.arrival_boundary, formal.departure_boundary):
+        if boundary is not None and boundary.day is not None:
+            # Relative boundary text is not a verified airport/station identity.
+            # Do not send it through the legacy name-based geocoding fallback.
+            raise PlannerHandoffBlockedError("relative_travel_boundary_requires_verified_transfer", field_id=boundary.metadata.field_id)
     city = formal.destinations[0].city_name
     itinerary_request = ItineraryRequest(
         city=city,
@@ -436,13 +441,15 @@ def _availability_windows(formal, *, trip_days: int) -> list[AvailabilityWindow]
     for boundary, is_arrival in ((formal.arrival_boundary, True), (formal.departure_boundary, False)):
         if boundary is None:
             continue
-        if start_date is not None:
+        if boundary.day is not None:
+            day = boundary.day
+        elif start_date is not None:
             day = (boundary.local_datetime.date() - start_date).days + 1
         else:
             day = 1 if is_arrival else trip_days
         if day < 1 or day > trip_days:
             raise PlannerHandoffBlockedError("travel_boundary_outside_trip", field_id=boundary.metadata.field_id)
-        value = boundary.local_datetime.strftime("%H:%M")
+        value = (boundary.local_time or boundary.local_datetime.time()).strftime("%H:%M")
         windows.append(AvailabilityWindow(day=day, available_start=value if is_arrival else None, available_end=None if is_arrival else value))
     return windows
 

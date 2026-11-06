@@ -235,7 +235,10 @@ export type PaceIntent = { metadata: FormalIntentMetadata; value: "relaxed" | "b
 export type TravelBoundaryIntent = {
   metadata: FormalIntentMetadata;
   boundary_type: "arrival" | "departure";
-  local_datetime: string;
+  local_datetime: string | null;
+  day?: number | null;
+  local_time?: string | null;
+  arrive_by_time?: string | null;
   timezone: string;
   flexibility_minutes: number;
   location_candidate_id: string | null;

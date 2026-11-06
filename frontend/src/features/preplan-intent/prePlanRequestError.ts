@@ -1,4 +1,5 @@
 const PLANNER_HANDOFF_MESSAGES: Record<string, string> = {
+  relative_travel_boundary_requires_verified_transfer: "已保留到达、离开和到站截止，但相对日接驳核验尚未接通，暂不能生成可执行路线。请保留当前草稿，不必重复填写。",
   formal_contract_not_verified: "行程信息正在更新，暂时不能安全进入路线规划。请重新整理旅行信息后再试。",
   intent_not_planner_ready: "还有会影响路线的信息未确认。请返回修改旅行信息后再生成路线预览。",
   intent_has_unresolved_required_fields: "还有关键行程信息未补全。请返回修改旅行信息后再生成路线预览。",
@@ -68,6 +69,9 @@ export function userFacingPrePlanRequestError(
   context?: Record<string, unknown>,
   placeName?: string,
 ): string {
+  if (code === "travel_boundary_time_conflict") {
+    return "到机场或车站的截止时间晚于离开时间，请修改这两个时间后重试；原有草稿不会被替换。";
+  }
   if (code === "stale_intent_revision" || code === "stale_base_revision") {
     return "行程信息已经在其他页面更新，请返回后重新进入确认页面。";
   }

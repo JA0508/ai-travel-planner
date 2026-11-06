@@ -128,7 +128,13 @@ def _time_constraints(formal, trip_days: int) -> list[TripCompilerConstraint]:
         value=f"第{window.day}天" + (f" {window.available_start} 后" if window.available_start else "") + (f" {window.available_end} 前" if window.available_end else ""),
         kind="availability", hard=True,
         source_fragment_ids=[ref.source_id for ref in source.source_refs],
-    ) for window, source in zip(windows, metadata, strict=True)]
+    ) for index, (window, source) in enumerate(zip(windows, metadata, strict=True))
+      if not (index >= len(formal.availability_windows) and any(
+          prior.day == window.day
+          and (window.available_start is None or (prior.available_start is not None and prior.available_start >= window.available_start))
+          and (window.available_end is None or (prior.available_end is not None and prior.available_end <= window.available_end))
+          for prior in windows[:index]
+      ))]
 
 
 def _place(identity, *, ownership: str) -> TripCompilerPlace:
