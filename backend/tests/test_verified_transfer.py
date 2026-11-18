@@ -79,3 +79,57 @@ def test_arrival_requires_transfer_time_and_uses_airport_as_origin():
         return {"source": "amap_driving", "duration_s": 1801}
     with pytest.raises(ValueError, match="arrival_transfer_late"):
         validate_transfer(itinerary, boundary, "arrival", route)
+
+
+@pytest.mark.parametrize("role,clock,endpoint_clock", [("arrival", "20:30", "21:00"), ("departure", "14:30", "14:00")])
+def test_empty_day_uses_explicit_confirmed_endpoint(role, clock, endpoint_clock):
+    from app.services.verified_transfer import validate_transfer
+    place = dict(stable_id="airport", original_name="机场", canonical_name="机场", provider="amap", provider_place_id="airport", latitude=29.7, longitude=106.6)
+    boundary = VerifiedTravelBoundary(day=1, local_time=clock, place=place, transfer_endpoint={"place": {**place, "stable_id": "hotel", "provider_place_id": "hotel", "latitude": 29.5}, "local_time": endpoint_clock})
+    itinerary = SimpleNamespace(days=[])
+    check = validate_transfer(itinerary, boundary, role, lambda **kw: {"source": "amap_driving", "duration_s": 1800})
+    assert check.endpoint_latitude == 29.5
+    assert VerifiedTravelBoundary.model_validate_json(boundary.model_dump_json()) == boundary
+    with pytest.raises(ValueError, match=f"{role}_transfer_late"):
+        validate_transfer(itinerary, boundary, role, lambda **kw: {"source": "amap_driving", "duration_s": 1801})
+    with pytest.raises(ValueError, match=f"{role}_transfer_unverified"):
+        validate_transfer(itinerary, boundary, role, lambda **kw: {"source": "local_estimate", "duration_s": 0})
+
+
+def test_empty_endpoint_does_not_override_scheduled_activity_and_stored_check():
+    from app.services.verified_transfer import validate_transfer, stored_transfer_checks_valid
+    place = dict(stable_id="airport", original_name="机场", canonical_name="机场", provider="amap", provider_place_id="airport", latitude=29.7, longitude=106.6)
+    boundary = VerifiedTravelBoundary(day=1, local_time="20:30", place=place, transfer_endpoint={"place": {**place, "stable_id": "hotel", "provider_place_id": "hotel", "latitude": 29.5}, "local_time": "21:00"})
+    itinerary = SimpleNamespace(days=[], planning_assumptions=SimpleNamespace(regeneration_intent=SimpleNamespace(arrival_transfer=boundary, departure_transfer=None)))
+    check = validate_transfer(itinerary, boundary, "arrival", lambda **kw: {"source": "amap_driving", "duration_s": 1800})
+    itinerary.transfer_checks = [check]
+    assert stored_transfer_checks_valid(itinerary)
+    changed = SimpleNamespace(**{**vars(itinerary), "days": [SimpleNamespace(day=1, blocks=[SimpleNamespace(items=[SimpleNamespace(start_time="20:40", latitude=29.4, longitude=106.4)])])]})
+    assert not stored_transfer_checks_valid(changed)
+    with pytest.raises(ValueError, match="arrival_transfer_late"):
+        validate_transfer(changed, boundary, "arrival", lambda **kw: {"source": "amap_driving", "duration_s": 1800})
+
+
+def test_empty_day_without_confirmed_endpoint_stays_blocked():
+    from app.services.verified_transfer import validate_transfer
+    boundary = VerifiedTravelBoundary(day=1, local_time="20:30", place=dict(stable_id="airport", original_name="机场", canonical_name="机场", provider="amap", provider_place_id="airport", latitude=29.7, longitude=106.6))
+    with pytest.raises(ValueError, match="arrival_transfer_origin_missing"):
+        validate_transfer(SimpleNamespace(days=[]), boundary, "arrival", lambda **kw: pytest.fail("must not query without endpoint"))
+
+
+def test_empty_arrival_day_generation_roundtrip_and_regeneration(monkeypatch):
+    from app.api.routes import itinerary as api
+    from app.schemas.itinerary import ItineraryRequest, ItineraryResponse
+    from app.services.verified_transfer import stored_transfer_checks_valid
+    place = dict(stable_id="airport", original_name="机场", canonical_name="机场", provider="amap", provider_place_id="airport", latitude=29.7, longitude=106.6)
+    boundary = VerifiedTravelBoundary(day=1, local_time="20:30", place=place, transfer_endpoint={"place": {**place, "stable_id": "hotel", "provider_place_id": "hotel", "latitude": 29.5}, "local_time": "21:30"})
+    request = ItineraryRequest(city="重庆", trip_days=2, scenic_spots=[{"name": "洪崖洞", "resolved_latitude": 29.56, "resolved_longitude": 106.57, "fixed_day": 2, "fixed_time_start": "10:00", "fixed_time_end": "11:00"}], restaurants=[], availability_windows=[{"day": 1, "available_start": "20:30", "available_end": "20:31"}], auto_fill_sparse_days=False, arrival_transfer=boundary)
+    monkeypatch.setattr(api, "get_route", lambda **kw: {"source": "amap_driving", "duration_s": 1800})
+    result = api.build_itinerary_response(request)
+    restored = ItineraryResponse.model_validate_json(result.model_dump_json())
+    assert not [item for day in restored.days if day.day == 1 for block in day.blocks for item in block.items]
+    assert stored_transfer_checks_valid(restored)
+    assert restored.transfer_checks[0].boundary.transfer_endpoint == boundary.transfer_endpoint
+    replay = api.build_itinerary_request_from_regeneration_intent(restored.planning_assumptions.regeneration_intent, auto_fill_sparse_days=False)
+    assert replay.arrival_transfer == boundary
+    assert stored_transfer_checks_valid(api.build_itinerary_response(replay))

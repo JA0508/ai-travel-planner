@@ -59,12 +59,20 @@ class VerifiedPlaceRef(BaseModel):
     source_fragment_ids: list[str] = Field(default_factory=list)
 
 
+class VerifiedTransferEndpoint(BaseModel):
+    """Explicitly confirmed place and user-supplied transfer clock."""
+    model_config = ConfigDict(extra="forbid")
+    place: VerifiedPlaceRef
+    local_time: time
+
+
 class VerifiedTravelBoundary(BaseModel):
     model_config = ConfigDict(extra="forbid")
     day: int = Field(ge=1, le=60)
     local_time: time
     arrive_by_time: time | None = None
     place: VerifiedPlaceRef
+    transfer_endpoint: VerifiedTransferEndpoint | None = None
 
     @model_validator(mode="after")
     def validate_cutoff(self) -> "VerifiedTravelBoundary":

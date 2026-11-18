@@ -1,5 +1,6 @@
 """Hard departure cutoff validation; no estimated route can satisfy it."""
 from datetime import datetime, time, timezone
+from types import SimpleNamespace
 from math import ceil, isfinite
 
 
@@ -13,6 +14,14 @@ def validate_departure_transfer(itinerary, boundary, route_lookup):
 def endpoint(itinerary, boundary, role):
     day = next((day for day in itinerary.days if day.day == boundary.day), None)
     items = [item for block in day.blocks for item in block.items] if day else []
+    if not items and boundary.transfer_endpoint is not None:
+        explicit = boundary.transfer_endpoint
+        return SimpleNamespace(
+            latitude=explicit.place.latitude,
+            longitude=explicit.place.longitude,
+            start_time=explicit.local_time,
+            end_time=explicit.local_time,
+        )
     if not items:
         raise ValueError(f"{role}_transfer_origin_missing")
     last = min(items, key=lambda item: str(item.start_time)) if role == "arrival" else max(items, key=lambda item: str(item.end_time))
