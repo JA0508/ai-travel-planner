@@ -44,7 +44,7 @@ def project_confirmed_draft_intent(envelope: SourceLinkedTripIntentEnvelope) -> 
     unresolved_required = [
         identity
         for identity in formal.place_identities
-        if identity.ownership in {"must", "fixed", "arrival", "departure"} and identity.resolution_status != "verified"
+        if identity.ownership in {"must", "fixed", "arrival", "departure", "arrival_endpoint", "departure_endpoint"} and identity.resolution_status != "verified"
     ]
     if unresolved_required:
         raise DraftIntentProjectionError(
@@ -131,7 +131,13 @@ def _boundary_transfer(formal, role):
         clock = boundary.local_datetime.time()
     if day is None or clock is None:
         raise DraftIntentProjectionError("boundary_date_unconfirmed", "请先确认到离开日期。")
-    return VerifiedTravelBoundary(day=day, local_time=clock, arrive_by_time=boundary.arrive_by_time, place=_verified_place(identity))
+    endpoint = next((item for item in formal.place_identities if item.ownership == f"{role}_endpoint"), None)
+    transfer_endpoint = None
+    if endpoint is not None:
+        if endpoint.resolution_status != "verified" or endpoint.transfer_endpoint_time is None:
+            raise DraftIntentProjectionError("boundary_endpoint_unconfirmed", "请先确认接送端点及时间。")
+        transfer_endpoint = {"place": _verified_place(endpoint), "local_time": endpoint.transfer_endpoint_time}
+    return VerifiedTravelBoundary(day=day, local_time=clock, arrive_by_time=boundary.arrive_by_time, place=_verified_place(identity), transfer_endpoint=transfer_endpoint)
 
 
 def _time_constraints(formal, trip_days: int) -> list[TripCompilerConstraint]:

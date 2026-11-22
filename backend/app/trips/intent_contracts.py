@@ -872,7 +872,8 @@ class PlaceIdentity(BaseModel):
     original_name: str
     canonical_name: str | None = None
     city: str | None = None
-    ownership: Literal["must", "optional", "fixed", "arrival", "departure"]
+    ownership: Literal["must", "optional", "fixed", "arrival", "departure", "arrival_endpoint", "departure_endpoint"]
+    transfer_endpoint_time: time | None = None
     fixed_event_id: str | None = None
     resolution_status: Literal["verified", "ambiguous", "unresolved"]
     provider: Literal["amap"] | None = None
@@ -1330,7 +1331,7 @@ def compile_source_linked_intent(
     if require_fixed_place_identity:
         clarifications.extend(_clarifications_for_fixed_events_without_identity(selected, identities))
     for identity in identities:
-        if identity.ownership not in {"must", "fixed", "arrival", "departure"} or identity.resolution_status == "verified":
+        if identity.ownership not in {"must", "fixed", "arrival", "departure", "arrival_endpoint", "departure_endpoint"} or identity.resolution_status == "verified":
             continue
         clarification_code = (
             "fixed_place_identity_not_verified"

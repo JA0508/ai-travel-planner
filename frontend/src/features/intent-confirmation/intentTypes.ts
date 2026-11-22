@@ -234,7 +234,8 @@ export type PaceIntent = { metadata: FormalIntentMetadata; value: "relaxed" | "b
 
 export type TravelBoundaryIntent = {
   metadata: FormalIntentMetadata;
-  boundary_type: "arrival" | "departure";
+  boundary_type: "arrival" | "departure" | "arrival_endpoint" | "departure_endpoint";
+  transfer_endpoint_time?: string | null;
   local_datetime: string | null;
   day?: number | null;
   local_time?: string | null;
@@ -281,7 +282,8 @@ export type PlaceIdentity = {
   original_name: string;
   canonical_name: string | null;
   city: string | null;
-  ownership: "must" | "optional" | "fixed" | "arrival" | "departure";
+  ownership: "must" | "optional" | "fixed" | "arrival" | "departure" | "arrival_endpoint" | "departure_endpoint";
+  transfer_endpoint_time?: string | null;
   fixed_event_id: string | null;
   resolution_status: "verified" | "ambiguous" | "unresolved";
   provider: "amap" | null;

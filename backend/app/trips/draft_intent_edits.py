@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Annotated, Literal
 from uuid import uuid4
 
@@ -113,6 +113,13 @@ class RemovePlaceOperation(_Operation):
     policy: PlacePolicy
 
 
+class SetTransferEndpointOperation(_Operation):
+    operation: Literal["set_transfer_endpoint"]
+    role: Literal["arrival", "departure"]
+    query: str = Field(..., min_length=1, max_length=160, pattern=r"\S")
+    local_time: time
+
+
 class ConfirmPlaceIdentityOperation(_Operation):
     """Confirm one bounded Amap choice from the current immutable Draft revision."""
 
@@ -136,7 +143,8 @@ DraftIntentEditOperation = Annotated[
     | AddPlacePolicyOperation
     | MovePlacePolicyOperation
     | RemovePlaceOperation
-    | ConfirmPlaceIdentityOperation,
+    | ConfirmPlaceIdentityOperation
+    | SetTransferEndpointOperation,
     Field(discriminator="operation"),
 ]
 
@@ -323,7 +331,7 @@ def apply_operations_to_overrides(
             if operation.candidate_id not in policies[operation.policy]:
                 raise DraftIntentEditValidationError("place_policy_conflict")
             policies[operation.policy].remove(operation.candidate_id)
-        elif isinstance(operation, ConfirmPlaceIdentityOperation):
+        elif isinstance(operation, (ConfirmPlaceIdentityOperation, SetTransferEndpointOperation)):
             # The service re-reads this provider choice and adds it to the next
             # immutable envelope. It must not be expressed as a generic override.
             continue

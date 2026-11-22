@@ -146,6 +146,7 @@ from .intent_contracts import (
 )
 from .draft_intent_edits import (
     ConfirmPlaceIdentityOperation,
+    SetTransferEndpointOperation,
     DraftClarificationResolveRequest,
     DraftIntentEditRequest,
     DraftIntentEditValidationError,
@@ -436,7 +437,24 @@ class TripPersistenceService:
         place_identities = list(parent_envelope.formal_contract.place_identities)
         try:
             for operation in payload.operations:
-                if isinstance(operation, ConfirmPlaceIdentityOperation):
+                if isinstance(operation, SetTransferEndpointOperation):
+                    formal = parent_envelope.formal_contract
+                    if getattr(formal, f"{operation.role}_boundary") is None:
+                        raise DraftIntentEditError("intent_edit_no_longer_applicable")
+                    ownership = f"{operation.role}_endpoint"
+                    endpoint = discover_fixed_event_identity(
+                        event_id=ownership,
+                        location_text=operation.query.strip(),
+                        city=formal.destinations[0].city_name if formal.destinations else None,
+                        source_fragment_ids=[f"draft_intent:{parent.id}:{ownership}"],
+                    ).model_copy(update={
+                        "ownership": ownership, "fixed_event_id": None,
+                        "transfer_endpoint_time": operation.local_time,
+                        "resolution_status": "ambiguous",
+                        "provider_place_id": None, "latitude": None, "longitude": None,
+                    })
+                    place_identities = [item for item in place_identities if item.ownership != ownership] + [endpoint]
+                elif isinstance(operation, ConfirmPlaceIdentityOperation):
                     index = next(
                         (
                             item_index

@@ -13,7 +13,9 @@ import { PlaceLookupRetry } from "./PlaceLookupRetry";
 import { TripBoundaries, type BoundaryContract } from "./TripBoundaries";
 
 type PlaceOption = { provider_place_id: string; canonical_name: string; address_summary?: string | null; category?: string | null };
-type PlaceIdentity = { stable_id: string; original_name: string; canonical_name?: string | null; ownership: "must" | "optional" | "fixed" | "arrival" | "departure"; resolution_status: "verified" | "ambiguous" | "unresolved"; confirmation_options: PlaceOption[] };
+import { TransferEndpointForm } from "./TransferEndpointForm";
+
+type PlaceIdentity = { stable_id: string; original_name: string; canonical_name?: string | null; ownership: "must" | "optional" | "fixed" | "arrival" | "departure" | "arrival_endpoint" | "departure_endpoint"; transfer_endpoint_time?: string | null; resolution_status: "verified" | "ambiguous" | "unresolved"; confirmation_options: PlaceOption[] };
 type FormalIntent = BoundaryContract & { destinations: Array<{ city_name: string }>; date_policy?: { trip_days?: number | null } | null; pace?: { value: "relaxed" | "balanced" | "intensive" } | null; fixed_events: Array<{ title: string; fixed_day?: number | null }>; place_identities: PlaceIdentity[] };
 type Envelope = { planner_ready_status: "ready" | "ready_for_planning" | "needs_clarification" | "blocked" | "ready_with_assumptions"; formal_contract: FormalIntent; clarification_queue: Array<{ question: string; blocking: boolean }> };
 type Revision = { id: string };
@@ -410,19 +412,25 @@ function Confirmation({ latest, busy, message, pendingPlaceConfirmation, onConfi
     <div className="tc-confirm-layout">
       <section className="tc-confirm-main">
         <TripBoundaries contract={formal} />
+        {(["arrival", "departure"] as const).map((role) => {
+          if (!formal[`${role}_boundary`]) return null;
+          const endpoint = formal.place_identities.find((identity) => identity.ownership === `${role}_endpoint`);
+          return <TransferEndpointForm key={`${latest.revision.id}:${role}`} tripId={latest.trip.id} revisionId={latest.revision.id} draftVersion={latest.trip.draft_version} role={role} disabled={busy || confirmationPending} savedQuery={endpoint?.original_name} savedTime={endpoint?.transfer_endpoint_time} />;
+        })}
         {formal.fixed_events.length ? <section className="tc-ticket-section"><p className="tc-eyebrow">DON'T MOVE THIS ONE</p><h2>已经留好的时间</h2><div className="tc-ticket-stack">{formal.fixed_events.map((event) => <article className="tc-fixed-ticket" key={event.title}><div className="tc-ticket-day"><span>DAY</span><b>{event.fixed_day == null ? "?" : String(event.fixed_day).padStart(2, "0")}</b></div><div className="tc-ticket-content"><span>FIXED ARRANGEMENT</span><strong>{event.title}</strong><small>这段安排已固定，不会被随意改动。</small></div><span className="tc-ticket-lock">LOCKED</span></article>)}</div></section> : null}
         <section className="tc-place-ledger">
           <div className="tc-ledger-title"><div><p className="tc-eyebrow">PLACE CHECK</p><h2>这些地方，想和你确认一下。</h2></div><span>{required.length ? `${required.length} PLACES` : "OPEN ROUTE"}</span></div>
           {required.length ? required.map((identity, index) => <div id={placeCheckAnchorId(identity.stable_id)} className="tc-place" key={identity.stable_id} tabIndex={-1}>
             <span className="tc-place-index">0{index + 1}</span>
             <div className="tc-place-copy">
+              {identity.transfer_endpoint_time ? <small>接驳端点时间：{identity.transfer_endpoint_time}</small> : null}
               {identity.resolution_status === "verified" ? <>
                 <strong>{identity.canonical_name ?? identity.original_name}</strong>
-                <small>{identity.ownership === "arrival" ? "到达接驳地点（非景点）" : identity.ownership === "departure" ? "离开接驳地点（非景点）" : identity.ownership === "fixed" ? "固定安排地点" : "想去的地方"}</small>
+                <small>{(identity.ownership === "arrival" || identity.ownership === "arrival_endpoint") ? "到达接驳地点（非景点）" : (identity.ownership === "departure" || identity.ownership === "departure_endpoint") ? "离开接驳地点（非景点）" : identity.ownership === "fixed" ? "固定安排地点" : "想去的地方"}</small>
                 <span className="tc-verified">已确认</span>
               </> : <>
                 <strong>{identity.original_name}</strong>
-                <small>{identity.ownership === "arrival" || identity.ownership === "departure" ? "到离开接驳地点（非景点）· 请确认具体机场或车站" : "你提到的地点 · 尚未作为路线地点保存"}</small>
+                <small>{(identity.ownership === "arrival" || identity.ownership === "arrival_endpoint") || (identity.ownership === "departure" || identity.ownership === "departure_endpoint") ? "到离开接驳地点（非景点）· 请确认具体机场或车站" : "你提到的地点 · 尚未作为路线地点保存"}</small>
                 {identity.confirmation_options.length ? <div className="tc-place-options">
                   <p>提供商候选（系统推荐）：请选择具体地点；确认前不会加入路线。</p>
                   {identity.confirmation_options.map((option) => <button key={option.provider_place_id} type="button" disabled={busy || confirmationPending} onClick={() => onConfirmPlace(latest, identity, option)}><span><strong>{option.canonical_name}</strong><small>{option.address_summary ?? option.category ?? "地点信息"}</small></span><b aria-hidden="true">↗</b></button>)}
@@ -453,7 +461,7 @@ export function placeConfirmationFeedback(input: {
     && identity.resolution_status !== "verified"
   ));
   if (!unresolved.length) return "地点已确认。关键信息已齐全，可以生成路线。";
-  if (unresolved.some((identity) => identity.ownership === "arrival" || identity.ownership === "departure")) {
+  if (unresolved.some((identity) => (identity.ownership === "arrival" || identity.ownership === "arrival_endpoint") || (identity.ownership === "departure" || identity.ownership === "departure_endpoint"))) {
     return "地点已确认。到离开地点仍待确认，请选择具体机场或车站后继续。";
   }
   if (unresolved.some((identity) => identity.ownership === "fixed")) {
