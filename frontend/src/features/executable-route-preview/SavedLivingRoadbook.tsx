@@ -1,5 +1,6 @@
 "use client";
 
+import { TransferEvidencePanel } from "./TransferEvidencePanel";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   PlaceDetailPanelContainer,
@@ -189,6 +190,8 @@ export function SavedLivingRoadbook({
           <span>不会按零分钟处理，请在出发前核验。</span>
         </aside>
       ) : null}
+
+      <TransferEvidencePanel checks={itinerary.transfer_checks} day={selectedDay} />
 
       <div className="roadbook__day-intro">
         <div>

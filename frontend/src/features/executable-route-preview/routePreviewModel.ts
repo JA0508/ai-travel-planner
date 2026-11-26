@@ -70,6 +70,7 @@ export type RoutePreviewDay = {
 };
 
 export type RoutePreviewItinerary = {
+  transfer_checks?: SavedTransferCheck[];
   trip_days: number;
   planning_anchor_source?: {
     source_type: string;
@@ -200,3 +201,16 @@ export function formatDistance(value: number | null): string {
   if (value === null) return "路线距离待确认";
   return value >= 1000 ? `${(value / 1000).toFixed(1)} 公里` : `${value} 米`;
 }
+
+export type SavedTransferCheck = {
+  role: "arrival" | "departure";
+  boundary: {
+    day: number;
+    local_time: string;
+    arrive_by_time?: string | null;
+    place: { canonical_name: string };
+  };
+  duration_seconds: number;
+  source: "amap_driving";
+  observed_at: string;
+};
