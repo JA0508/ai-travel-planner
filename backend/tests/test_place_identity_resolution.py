@@ -37,6 +37,13 @@ class StaticPoiProvider:
 
 
 class PlaceIdentityResolutionTests(unittest.TestCase):
+    def test_day_prefixed_visit_excludes_daily_start_preference(self):
+        identities = discover_place_identities(
+            direct_user_text="重庆三天，两位朋友。Day1 20:30到江北机场，住解放碑附近。Day3 16:30离开且14:30前到机场。第二天想去洪崖洞，每天10点开始。",
+            city="重庆", provider=StaticPoiProvider(),
+        )
+        self.assertEqual([item.original_name for item in identities], ["洪崖洞"])
+
     def test_legacy_place_limit_recovery_does_not_search_planning_instructions(self):
         expected = ["兵马俑", "陕西历史博物馆", "大雁塔", "西安城墙", "大唐芙蓉园", "钟楼", "鼓楼", "碑林博物馆", "小雁塔"]
         identities = discover_place_identities(

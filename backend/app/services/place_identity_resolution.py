@@ -78,12 +78,15 @@ def discover_place_identities(
 
     identities: list[PlaceIdentity] = []
     for place in compiled.must_visit_places:
+        name = _visit_place_name(place.name)
+        if not name:
+            continue
         if _is_destination_phrase(place.name, city or compiled.destination):
             continue
         identities.append(
             _identity_from_discovery(
                 stable_id=place.stable_id,
-                original_name=place.name,
+                original_name=name,
                 ownership="must",
                 source_fragment_ids=place.source_fragment_ids,
                 city=city or compiled.destination,
@@ -91,12 +94,15 @@ def discover_place_identities(
             )
         )
     for place in compiled.optional_places:
+        name = _visit_place_name(place.name)
+        if not name:
+            continue
         if _is_destination_phrase(place.name, city or compiled.destination):
             continue
         identities.append(
             _identity_from_discovery(
                 stable_id=place.stable_id,
-                original_name=place.name,
+                original_name=name,
                 ownership="optional",
                 source_fragment_ids=place.source_fragment_ids,
                 city=city or compiled.destination,
@@ -421,6 +427,14 @@ def _option_from_candidate(candidate: PoiDiscoveryCandidate) -> PlaceResolutionO
         category=candidate.type,
         city=candidate.business_area,
     )
+
+
+def _visit_place_name(value: str) -> str | None:
+    """Strip visit phrasing, never resolve or promote a provider identity."""
+    value = value.strip()
+    if re.fullmatch(r"每天\s*\d{1,2}(?:点(?:半|\d{1,2}分?)?|[:：]\d{2})\s*(?:开始|出发)", value):
+        return None
+    return re.sub(r"^(?:第[一二三四五六七八九十\d]+天|Day\s*\d+)\s*(?:想去|要去|去)\s*", "", value, flags=re.IGNORECASE)
 
 
 def _deduplicate_identities(items: Iterable[PlaceIdentity]) -> list[PlaceIdentity]:
