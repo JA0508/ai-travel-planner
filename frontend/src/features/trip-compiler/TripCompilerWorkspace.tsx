@@ -13,6 +13,7 @@ import { PlaceLookupRetry } from "./PlaceLookupRetry";
 import { TripBoundaries, type BoundaryContract } from "./TripBoundaries";
 
 type PlaceOption = { provider_place_id: string; canonical_name: string; address_summary?: string | null; category?: string | null };
+import { placeConfirmationHint } from "./placeConfirmationCopy";
 import { TransferEndpointForm } from "./TransferEndpointForm";
 
 type PlaceIdentity = { stable_id: string; original_name: string; canonical_name?: string | null; ownership: "must" | "optional" | "fixed" | "arrival" | "departure" | "arrival_endpoint" | "departure_endpoint"; transfer_endpoint_time?: string | null; resolution_status: "verified" | "ambiguous" | "unresolved"; confirmation_options: PlaceOption[] };
@@ -430,7 +431,7 @@ function Confirmation({ latest, busy, message, pendingPlaceConfirmation, onConfi
                 <span className="tc-verified">已确认</span>
               </> : <>
                 <strong>{identity.original_name}</strong>
-                <small>{(identity.ownership === "arrival" || identity.ownership === "arrival_endpoint") || (identity.ownership === "departure" || identity.ownership === "departure_endpoint") ? "到离开接驳地点（非景点）· 请确认具体机场或车站" : "你提到的地点 · 尚未作为路线地点保存"}</small>
+                <small>{placeConfirmationHint(identity.ownership)}</small>
                 {identity.confirmation_options.length ? <div className="tc-place-options">
                   <p>提供商候选（系统推荐）：请选择具体地点；确认前不会加入路线。</p>
                   {identity.confirmation_options.map((option) => <button key={option.provider_place_id} type="button" disabled={busy || confirmationPending} onClick={() => onConfirmPlace(latest, identity, option)}><span><strong>{option.canonical_name}</strong><small>{option.address_summary ?? option.category ?? "地点信息"}</small></span><b aria-hidden="true">↗</b></button>)}
