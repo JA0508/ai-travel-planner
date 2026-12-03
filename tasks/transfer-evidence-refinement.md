@@ -29,3 +29,20 @@ Browser visual acceptance and live provider verification remain outstanding.
 - Fresh production dependency audit completed: 1 moderate Next.js vulnerability
   group (installed version <=15.5.28; audit recommends 15.5.29). No dependency
   changes in this slice. Security upgrade remains separate follow-up work.
+
+## User-facing information hierarchy review — 2026-12-04
+
+First slice: keep arrival, departure, arrival-by deadline and uncertainty warnings
+visible; put the secondary availability-window list behind a native details/summary
+control, with count and keyboard-visible focus. No constraints or saved state removed.
+Reference: https://github.com/actualbudget/actual/blob/master/PRODUCT.md — progressive
+exposure of advanced detail; principle only, no copied code or dependencies.
+Regression first failed, then workspace 201/201 and typecheck passed; diff check passed.
+Browser visual/accessibility acceptance remains outstanding.
+
+Next review slices, in priority order:
+1. CQ-B real provider generation/save/edit/reload, still not passed.
+2. Failure recovery: actionable error, retained input, safe retry.
+3. Roadbook: primary next action and explicit evidence/unknown distinction.
+4. Dependency security: known Next.js advisory upgrade and regression.
+No new modules are justified until the core flow is accepted.

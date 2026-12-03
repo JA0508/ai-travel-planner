@@ -57,3 +57,12 @@ test("shows server-local boundary times without timezone conversion or enforceme
   assert.match(partial, /10:00/);
   assert.match(partial, /跨午夜/);
 });
+
+test("secondary windows are collapsed without hiding the uncertainty warning", () => {
+  const html = renderToStaticMarkup(<TripBoundaries contract={{ availability_windows: [
+    { metadata: {} as never, date: null, day: 1, start_time: "20:30", end_time: null, timezone: "Asia/Shanghai", crosses_midnight: false },
+  ] }} />);
+  assert.match(html, /<details class="tc-boundary-windows"><summary>已识别的可用时段/);
+  assert.doesNotMatch(html, /<details[^>]*\bopen/);
+  assert.match(html, /<\/details><p class="tc-boundary-warning">/);
+});

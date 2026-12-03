@@ -24,12 +24,12 @@ export function TripBoundaries({ contract }: { contract: BoundaryContract }) {
         <span>{value.location_text || "地点尚未识别"} · {value.timezone === "unknown" ? "时区待确认" : value.timezone}</span>
       </> : <span>尚未识别，不代表没有限制</span>}</dd>
     </div>)}</dl>
-    {contract.availability_windows?.length ? <div className="tc-boundary-windows">
-      <h3>已识别的可用时段</h3>
+    {contract.availability_windows?.length ? <details className="tc-boundary-windows">
+      <summary>已识别的可用时段 · {contract.availability_windows.length} 条，展开核对</summary>
       <ul>{contract.availability_windows.map((window, index) => <li key={`${window.date}:${index}`}>
         {window.date || (window.day ? `第 ${window.day} 天` : "日期待确认")} · {window.start_time ? `${window.start_time.replace(/:00$/, window.start_time.length > 5 ? "" : ":00")} 起` : ""}{window.start_time && window.end_time ? " — " : ""}{window.end_time ? `${window.end_time.replace(/:00$/, window.end_time.length > 5 ? "" : ":00")} 前` : ""}{window.crosses_midnight ? "（跨午夜）" : ""}
       </li>)}</ul>
-    </div> : null}
+    </details> : null}
     <p className="tc-boundary-warning">已识别的时间限制会用于限制活动排程；不代表机场接驳或交通班次已核验。生成后仍需核对，请勿仅据此判断能否赶上交通或预约。</p>
     <p>每天几点开始、步行上限和休息要求尚不能在这里逐项核对；未显示不代表已满足。</p>
     <style>{`
@@ -42,7 +42,8 @@ export function TripBoundaries({ contract }: { contract: BoundaryContract }) {
       .tc-boundaries dd strong, .tc-boundaries dd span { display: block; }
       .tc-boundaries dd strong { font-size: 20px; margin-bottom: 6px; }
       .tc-boundary-warning { font-weight: 600; }
-      .tc-boundary-windows h3 { font-size: 16px; }
+      .tc-boundary-windows summary { font-size: 16px; cursor: pointer; padding: 12px 0; min-height: 44px; }
+      .tc-boundary-windows summary:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
       @media (max-width: 600px) { .tc-boundaries dl { grid-template-columns: 1fr; } }
     `}</style>
   </section>;
