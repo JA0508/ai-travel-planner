@@ -55,3 +55,12 @@ confirmation, idempotent retry and saved contracts are unchanged. Added three
 regressions (blank names, invalid clocks, valid boundary clocks), first failing;
 workspace 204 passed, typecheck and diff check passed. Browser interaction has not
 been reverified; CQ-B real-provider acceptance remains open. No dependencies added.
+
+## Runtime security slice — 2026-12-05
+
+Upgraded pinned Next.js 15.5.28 to 15.5.29 and refreshed lockfile only.
+Upstream advisory: https://github.com/advisories/GHSA-f3mh-rxg3-f5g2
+Install audit: 0 known vulnerabilities. Workspace: 204 passed; typecheck and
+production build passed. Four fixture-provider Playwright flows passed: relative
+boundaries, Draft-to-Planning Run, and lost-save refresh recovery with/without
+session storage. No API/state migration. This does not close real-provider CQ-B.
