@@ -4,6 +4,8 @@ import React, { useRef, useState, type FormEvent } from "react";
 import { postTripJson } from "@/components/trip/tripApiClient";
 import { TRIP_API_ENDPOINTS } from "@/components/trip/tripRuntimeConfig";
 
+import { transferEndpointError } from "./transferEndpointValidation";
+
 type Props = { tripId: string; revisionId: string; draftVersion: number; role: "arrival" | "departure"; disabled?: boolean; savedQuery?: string | null; savedTime?: string | null };
 
 export function TransferEndpointForm({ tripId, revisionId, draftVersion, role, disabled, savedQuery, savedTime }: Props) {
@@ -17,7 +19,8 @@ export function TransferEndpointForm({ tripId, revisionId, draftVersion, role, d
     event.preventDefault();
     if (running.current || disabled) return;
     const current = attempt.current ?? { key: `transfer-endpoint:${crypto.randomUUID()}`, query: query.trim(), time };
-    if (!current.query || !/^\d{2}:\d{2}$/.test(current.time)) return;
+    const validationError = transferEndpointError(current.query, current.time);
+    if (validationError) { setError(validationError); return; }
     attempt.current = current;
     running.current = true;
     setPending(true);

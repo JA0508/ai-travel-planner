@@ -46,3 +46,12 @@ Next review slices, in priority order:
 3. Roadbook: primary next action and explicit evidence/unknown distinction.
 4. Dependency security: known Next.js advisory upgrade and regression.
 No new modules are justified until the core flow is accepted.
+
+## Endpoint input recovery — 2026-12-05
+
+Found silent rejection of whitespace-only endpoint input. Added actionable alert
+feedback and strict 00:00–23:59 client clock validation. Server authority, identity
+confirmation, idempotent retry and saved contracts are unchanged. Added three
+regressions (blank names, invalid clocks, valid boundary clocks), first failing;
+workspace 204 passed, typecheck and diff check passed. Browser interaction has not
+been reverified; CQ-B real-provider acceptance remains open. No dependencies added.
