@@ -53,6 +53,8 @@ def validate_transfer(itinerary, boundary, role, route_lookup):
         raise ValueError(f"{role}_transfer_unverified") from exc
     if route.get("source") != "amap_driving" or isinstance(duration, bool) or not isinstance(duration, (int, float)) or not isfinite(duration) or duration < 0:
         raise ValueError(f"{role}_transfer_unverified")
+    if duration == 0 and point != airport:
+        raise ValueError(f"{role}_transfer_unverified")
     check_deadline(last, boundary, role, duration)
     return VerifiedTransferCheck(role=role, boundary=boundary, endpoint_latitude=point[0], endpoint_longitude=point[1], duration_seconds=ceil(duration), source="amap_driving", observed_at=datetime.now(timezone.utc))
 
@@ -70,6 +72,8 @@ def stored_transfer_checks_valid(itinerary):
         try:
             item = endpoint(itinerary, boundary, role)
             if (item.latitude, item.longitude) != (check.endpoint_latitude, check.endpoint_longitude):
+                return False
+            if check.duration_seconds == 0 and (item.latitude, item.longitude) != (boundary.place.latitude, boundary.place.longitude):
                 return False
             check_deadline(item, boundary, role, check.duration_seconds)
         except ValueError:

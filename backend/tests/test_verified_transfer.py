@@ -133,3 +133,21 @@ def test_empty_arrival_day_generation_roundtrip_and_regeneration(monkeypatch):
     replay = api.build_itinerary_request_from_regeneration_intent(restored.planning_assumptions.regeneration_intent, auto_fill_sparse_days=False)
     assert replay.arrival_transfer == boundary
     assert stored_transfer_checks_valid(api.build_itinerary_response(replay))
+
+@pytest.mark.parametrize("duration", [0, 0.0])
+def test_zero_duration_between_distinct_endpoints_is_unverified(duration):
+    boundary = VerifiedTravelBoundary(day=3, local_time="16:30", arrive_by_time="14:30", place=VerifiedPlaceRef(stable_id="departure", original_name="机场", canonical_name="江北机场", provider="amap", provider_place_id="airport", latitude=29.7, longitude=106.6))
+    itinerary = SimpleNamespace(days=[SimpleNamespace(day=3, blocks=[SimpleNamespace(items=[SimpleNamespace(end_time="14:30", latitude=29.5, longitude=106.5)])])])
+    with pytest.raises(ValueError, match="departure_transfer_unverified"):
+        validate_departure_transfer(itinerary, boundary, lambda **kw: {"source": "amap_driving", "duration_s": duration})
+
+def test_stored_zero_duration_requires_coincident_endpoints():
+    from app.services.verified_transfer import stored_transfer_checks_valid
+    boundary = VerifiedTravelBoundary(day=3, local_time="16:30", place=VerifiedPlaceRef(stable_id="departure", original_name="机场", canonical_name="江北机场", provider="amap", provider_place_id="airport", latitude=29.7, longitude=106.6))
+    def itinerary_at(latitude, longitude):
+        item = SimpleNamespace(end_time="14:00", latitude=latitude, longitude=longitude)
+        check = SimpleNamespace(role="departure", boundary=boundary, endpoint_latitude=latitude, endpoint_longitude=longitude, duration_seconds=0)
+        return SimpleNamespace(days=[SimpleNamespace(day=3, blocks=[SimpleNamespace(items=[item])])], transfer_checks=[check], planning_assumptions=SimpleNamespace(regeneration_intent=SimpleNamespace(departure_transfer=boundary)))
+    assert not stored_transfer_checks_valid(itinerary_at(29.5, 106.5))
+    assert stored_transfer_checks_valid(itinerary_at(29.7, 106.6))
+    validate_departure_transfer(itinerary_at(29.7, 106.6), boundary, lambda **kw: {"source": "amap_driving", "duration_s": 0})

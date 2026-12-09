@@ -57,3 +57,11 @@
 - 本轮定向验证：`cd backend && .venv/bin/python -m pytest tests/test_verified_transfer.py tests/test_boundary_identity.py tests/test_relative_boundary_contract.py -q`：26 passed。
 - 临时截图 `/tmp/cq-b-browser.png` 为最终机场确认刷新页面，不纳入仓库。浏览器定位脚本曾因accessible name不匹配超时，修正定位后完成上述观测，不计为应用故障。
 - 没有业务代码变更；本记录不替代剩余端点契约实现与完整真实验收。
+
+## 2026-12-09 异常零时长接驳防守
+
+- 发现真实provider标签配合0秒时长时，即使两端坐标不同也可通过截止校验。
+- 新增失败回归后，生成校验对这种结果返回既有transfer_unverified；历史证据
+  复用同样拒绝。两端坐标相同的0秒记录仍兼容，不新增估算或API字段。
+- 后端全量587通过/3跳过，前端204通过、typecheck及diff检查通过。
+- 此轮为确定性回归修复，未执行真实provider完整闭环，不关闭CQ-B验收。
