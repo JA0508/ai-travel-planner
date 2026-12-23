@@ -2,29 +2,71 @@
 
 import React, { useRef, useState } from "react";
 import { NoteReader } from "./NoteReader";
-import { timedLines } from "./noteSources";
-import { notePlaces, noteRequest, validDuration } from "./NoteImportModel";
+import { timedLines, appendNote, noteLinks } from "./noteSources";
+import { sharePlaceHints, notePlaces, noteRequest, validDuration } from "./NoteImportModel";
 
 type Props = { onInsert: (text: string) => void; disabled: boolean };
 type Candidate = { name: string; selected: boolean };
 
-export function NoteImport({ onInsert, disabled }: Props) {
+export type NoteInbox = { receive: (text: string) => boolean };
+export const NoteImport = React.forwardRef<NoteInbox, Props>(function NoteImport({ onInsert, disabled }, ref) {
   const toggle = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  React.useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("notes") === "1") setOpen(true);
-  }, []);
+  const [notice, setNotice] = useState("");
   const [reading, setReading] = useState(false);
+  const [lastSource, setLastSource] = useState("");
   const [source, setSource] = useState("");
+  React.useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("notes") !== "1") return;
+    setOpen(true);
+    if (url.searchParams.get("incoming") !== "1") return;
+    url.searchParams.delete("incoming");
+    window.history.replaceState(window.history.state, "", url);
+    try {
+      const incoming = sessionStorage.getItem("trip:incoming-note");
+      sessionStorage.removeItem("trip:incoming-note");
+      if (incoming && incoming.length <= 12000) setSource(incoming);
+      else setNotice("未收到可用的分享文字，请直接粘贴。");
+    } catch {
+      setNotice("浏览器无法接收分享，请直接粘贴。");
+    }
+  }, []);
   const [city, setCity] = useState("");
   const [days, setDays] = useState("");
   const [edits, setEdits] = useState(new Map<string, Candidate>());
+  React.useImperativeHandle(ref, () => ({
+    receive(text) {
+      if (disabled || !noteLinks(text).length) return false;
+      const merged = appendNote(source, text);
+      setOpen(true);
+      if (reading || merged.length > 12000) {
+        setNotice(reading ? "正在读取，请稍后再粘贴。" : "笔记合计超过 12000 字，请分批粘贴。");
+      } else {
+        setSource(merged);
+        setNotice("");
+      }
+      toggle.current?.focus();
+      return true;
+    }
+  }), [source, reading, disabled]);
   const times = timedLines(source);
-  const candidates = notePlaces(source).map((key) => ({ key, ...(edits.get(key) ?? { name: key, selected: true }) }));
+  const stops = notePlaces(source);
+  const hints = sharePlaceHints(source, stops);
+  const candidates = [...stops, ...hints].map(key => {
+    const hint = hints.includes(key);
+    return { key, hint, ...(edits.get(key) ?? { name: key, selected: !hint }) };
+  });
   const request = noteRequest(city, days, candidates.filter((item) => item.selected).map((item) => item.name));
 
   function insert() {
     if (!request || disabled) return;
+    setLastSource(source);
+    setSource("");
+    setEdits(new Map());
+    setDays("");
+    setCity("");
+    setNotice("");
     setOpen(false);
     toggle.current?.focus();
     onInsert(request);
@@ -35,18 +77,26 @@ export function NoteImport({ onInsert, disabled }: Props) {
     <button ref={toggle} type="button" disabled={disabled || reading} aria-expanded={open} onClick={() => setOpen(!open)}>
       <span aria-hidden="true">{open ? "−" : "＋"}</span> 小红书笔记导入
     </button>
+    {!open && lastSource && <details style={{ marginBlock: 8, overflowWrap: "anywhere" }}>
+      <summary style={{ cursor: "pointer" }}>核对上次导入原文</summary>
+      <p style={{ whiteSpace: "pre-wrap" }}>{lastSource}</p>
+    </details>}
     {open && <fieldset disabled={disabled || reading} onKeyDown={(event) => {
       if (event.key === "Enter" && event.target instanceof HTMLInputElement && !event.nativeEvent.isComposing) event.preventDefault();
     }}>
-      <NoteReader source={source} update={setSource} busy={reading} setBusy={setReading} />
+      {notice && <span role="alert">{notice}</span>}
+      <NoteReader source={source} update={value => { setNotice(""); setSource(value); }} busy={reading} setBusy={setReading} />
       {times.length > 0 && <div className="note-times"><strong>笔记里的时间 · 仅供参考</strong>
         {times.map(line => <div key={line}>{line}</div>)}
         <small>如有确定的预约，写入后请在旅行需求中补充日期和时间。</small>
       </div>}
-      <div role="status">{candidateHint(source, candidates.length)}</div>
+      <div role="status">{noteLinks(source).length && candidates.length
+        ? "根据上方笔记内容提取，未核验全文。请勾选想去的地点。"
+        : candidateHint(source, candidates.length)}</div>
       {candidates.length > 0 && <>
         <div className="tc-note-places">
-          {candidates.map(({ key, name, selected }) => <div key={key}>
+          {candidates.map(({ key, name, selected, hint }) => <div key={key}>
+            {hint && <small>背景提及</small>}
             <input type="checkbox" aria-label={`选取${key}`} checked={selected}
               onChange={() => setEdits(new Map(edits).set(key, { name, selected: !selected }))} />
             <input aria-label={`编辑${key}`} value={name} maxLength={60} disabled={!selected}
@@ -62,11 +112,11 @@ export function NoteImport({ onInsert, disabled }: Props) {
       </>}
     </fieldset>}
   </div>;
-}
+});
 
 function candidateHint(source: string, count: number) {
   if (count) return `找到 ${count} 个候选地点，请核对名称并勾选想去的地点。`;
-  if (/xhslink\.com|xiaohongshu\.com|https?:\/\//i.test(source)) return "可尝试读取公开笔记。若无法直接读取分享链接，请粘贴正文或截图。";
+  if (/xhslink\.com|xiaohongshu\.com|https?:\/\//i.test(source)) return "若无法直接读取分享链接，粘贴带标题的分享文字，或输入「景点：地点名」。";
   return source.trim() ? "未识别到地点。可以补充一行「景点：洪崖洞、解放碑」。" : "可合并多篇笔记，重复地点只保留一次。";
 }
 
@@ -84,7 +134,8 @@ function NoteStyles() {
     .tc-note input:not([type=checkbox]),.tc-note textarea{box-sizing:border-box;width:100%;min-width:0;border:1px solid var(--line);padding:7px;background:var(--paper-light);font:inherit;color:var(--ink);font-size:16px;font-weight:400}
     .tc-note :focus-visible{outline:2px solid #366656;outline-offset:1px}
     .tc-note-places,.tc-note-trip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px}
-    .tc-note-places{max-height:210px;overflow:auto;padding:3px}
+    .tc-note .tc-note-places{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));max-height:210px;overflow:auto;padding:3px}
+    .tc-note-places small{white-space:nowrap;color:#704331}
     .tc-note-places>div{display:flex;align-items:center;gap:6px}
     .tc-note input[type=checkbox]{accent-color:var(--moss);width:18px;height:18px;flex:none}
     .tc-note .note-tools{display:flex;gap:10px;flex-wrap:wrap}

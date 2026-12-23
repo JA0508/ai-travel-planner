@@ -60,3 +60,14 @@ test("WeChat escaped share preserves the title and normalizes only the scheme", 
   assert.deepEqual(notePlaces(share), ["山丹马场"]);
   assert.deepEqual(noteLinks(String.raw`https\://xhslink.com.example.org/o/test`), []);
 });
+
+import { sharePlaceHints } from "./NoteImportModel";
+
+test("share captions yield optional geographic clues separately from the trip stops", () => {
+  const text = "山丹马场野骑攻略 ❄️祁连山的雪见过霍去病也见过我 ... https://xhslink.com/o/sample";
+  assert.deepEqual(notePlaces(text), ["山丹马场"]);
+  assert.deepEqual(sharePlaceHints(text), ["祁连山"]);
+  assert.deepEqual(sharePlaceHints("不去祁连山的理由 https://xhslink.com/o/no"), []);
+  assert.deepEqual(sharePlaceHints("景点：祁连山\n" + text), []);
+  assert.deepEqual(sharePlaceHints("https://xhslink.com/o/only"), []);
+});

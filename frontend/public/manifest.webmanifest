@@ -1,0 +1,20 @@
+{
+  "name": "旅程编辑部 · 旅行手帖",
+  "short_name": "旅程编辑部",
+  "lang": "zh-CN",
+  "start_url": "/trip-compiler",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#b63c24",
+  "background_color": "#faf7ef",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ],
+  "share_target": {
+    "action": "/receive-note",
+    "method": "POST",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  }
+}

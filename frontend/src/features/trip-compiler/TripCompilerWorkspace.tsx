@@ -73,7 +73,7 @@ export function TripCompilerWorkspace() {
     } else if (tripId) void loadSavedTrip(tripId);
     else if (planningRunId) void loadPlanningRun(planningRunId);
     else if (draftTripId) void refreshLatest(draftTripId);
-    else {
+    else if (params.get("notes") !== "1") {
       const recoveryKey = readDraftCreationRecovery();
       if (recoveryKey) void recoverDraftCreation(recoveryKey);
     }

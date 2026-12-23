@@ -32,7 +32,7 @@ export function NoteReader({source, update, busy, setBusy}: {
         if (!image && response.status === 422) {
           const failure = await response.json().catch(() => null);
           if (failure?.detail === "public_note_policy_unavailable") {
-            setError("未能确认网站的访问规则，未读取笔记。可继续使用标题中的地点，或补充正文、截图。");
+            setError("未能确认网站的访问规则。标题仍可用，也可以粘贴正文。");
             return;
           }
         }
@@ -41,7 +41,7 @@ export function NoteReader({source, update, busy, setBusy}: {
           : [408,504].includes(response.status) ? "读取超时，请重试。"
           : image
           ? "没能识别截图，请换一张清晰的图片或粘贴正文。"
-          : "未能读取公开摘要。请粘贴正文或上传截图。");
+          : "未能读取公开摘要。请复制带标题的分享文字或粘贴正文。");
         return;
       }
       const data = await response.json();

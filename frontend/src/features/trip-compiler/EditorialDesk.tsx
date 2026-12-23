@@ -1,5 +1,5 @@
 import React from "react";
-import { NoteImport } from "./NoteImport";
+import { NoteImport, type NoteInbox } from "./NoteImport";
 
 export function Imprint() {
   return <span className="desk-imprint" style={{display:"inline-flex",alignItems:"center",gap:10,fontFamily:"Songti SC, STSong, serif",fontWeight:900}}>
@@ -16,6 +16,7 @@ type Props = {
   examples:readonly (readonly [string,string])[]; photo:string;
 };
 export function EditorialDesk({text,busy,onText,onSubmit,examples,photo}:Props) {
+  const inbox = React.useRef<NoteInbox>(null);
   function insert(request:string) {
     onText([request,text.trim()].filter(Boolean).join("\n"));
     document.getElementById("trip-compiler-input")?.focus();
@@ -25,11 +26,13 @@ export function EditorialDesk({text,busy,onText,onSubmit,examples,photo}:Props) 
     <div className="desk-spread">
       <section className="desk-writing">
         <h1>收藏了，就出发。</h1>
-        <p>把朋友发来的攻略和你想去的地方，排进同一份日程。</p>
-        <NoteImport disabled={busy} onInsert={insert} />
+        <p>直接粘贴朋友发来的小红书分享，挑出想去的地方。</p>
+        <NoteImport ref={inbox} disabled={busy} onInsert={insert} />
         <form onSubmit={onSubmit}>
           <label htmlFor="trip-compiler-input">这一趟，你已经知道些什么？</label>
-          <textarea id="trip-compiler-input" value={text} onChange={e=>onText(e.target.value)} rows={4} disabled={busy} placeholder={examples[0][1]} />
+          <textarea id="trip-compiler-input" onPaste={event => {
+            if (inbox.current?.receive(event.clipboardData.getData("text/plain"))) event.preventDefault();
+          }} value={text} onChange={e=>onText(e.target.value)} rows={4} disabled={busy} placeholder={examples[0][1]} />
           <div className="desk-bottom"><span>先核对地点，再选路线</span>
             <button type="submit" disabled={busy || !text.trim()}>{busy ? "正在整理" : "开始编排行程"} <span aria-hidden="true">↗</span></button>
           </div>

@@ -2295,7 +2295,7 @@ test("Note desk recovers from a blocked link and combines a screenshot without s
   await page.route("**/api/imports/public-note", route => route.fulfill(++count === 1
     ? { status: 422, json: {} } : { json: { text: "09:30 西湖" } }));
   await page.getByRole("button", { name: "读取公开笔记" }).click();
-  await expect(page.getByRole("alert").filter({hasText:"截图"})).toBeVisible();
+  await expect(page.getByRole("alert").filter({hasText:"未能读取公开摘要"})).toBeVisible();
   await page.getByRole("button", { name: "读取公开笔记" }).click();
   await expect(page.getByLabel("编辑西湖")).toHaveValue("西湖");
   await page.route("**/api/imports/note-ocr", route => route.fulfill({ json: { text: "景点：西湖、灵隐寺" } }));
@@ -2333,4 +2333,51 @@ test("Escaped WeChat short link keeps the title usable when preview is blocked",
   await expect(page.getByLabel("笔记内容")).toHaveValue(share);
   await page.getByRole("button",{name:"写入旅行需求"}).click();
   await expect(page.locator("#trip-compiler-input")).toHaveValue("想去山丹马场。");
+});
+
+test("Paste a WeChat share in the main composer without fetching, losing plans or adding background locations", async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/trip-compiler");
+  const input = page.locator("#trip-compiler-input");
+  await input.fill("张掖两天，第二天16点离开。");
+  const requests: string[] = [];
+  page.on("request", r => { if (r.url().includes("/api/")) requests.push(r.url()); });
+  await input.evaluate(el => {
+    const data = new DataTransfer();
+    data.setData("text/plain", String.raw`山丹马场野骑攻略 ❄️祁连山的雪见过霍去病也见过我 ... https\://xhslink.com/o/example 带上口令，来【小红书】看笔记全文\~`);
+    el.dispatchEvent(new ClipboardEvent("paste", {clipboardData:data,bubbles:true,cancelable:true}));
+  });
+  await expect(page.getByLabel("选取山丹马场")).toBeChecked();
+  await expect(page.getByLabel("选取祁连山")).not.toBeChecked();
+  await expect(page.getByText(/根据上方笔记内容提取/)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.locator(".tc-note").screenshot({path:join(ROADBOOK_SCREENSHOT_DIRECTORY, "wechat-paste.png")});
+  await page.getByRole("button",{name:"写入旅行需求"}).click();
+  await expect(input).toHaveValue("想去山丹马场。\n张掖两天，第二天16点离开。");
+  await page.getByText("核对上次导入原文").click();
+  await expect(page.locator(".tc-note details")).toContainText("祁连山的雪");
+  expect(requests).toEqual([]);
+});
+
+test("System share POST opens a private review once without URLs in navigation", async ({page}) => {
+  await page.goto("/trip-compiler");
+  await page.evaluate(() => {
+    sessionStorage.setItem("trip-draft-creation-recovery", "pending-example");
+    const form = document.createElement("form");
+    form.method = "POST";
+    form.action = "/receive-note";
+    for (const [name,value] of Object.entries({title:"山丹马场野骑攻略",text:"景点：七彩丹霞",url:"https://xhslink.com/o/example"})) {
+      const field = document.createElement("input");
+      field.name = name; field.value = value; form.appendChild(field);
+    }
+    document.body.appendChild(form);
+    form.submit();
+  });
+  await expect(page.getByLabel("选取山丹马场")).toBeChecked();
+  await expect(page.getByLabel("选取七彩丹霞")).toBeChecked();
+  expect(page.url()).not.toMatch(/xhslink|incoming/);
+  expect(await page.evaluate(() => sessionStorage.getItem("trip:incoming-note"))).toBeNull();
+  await page.reload();
+  await expect(page.getByLabel("笔记内容")).toHaveValue("");
+  expect(await page.evaluate(() => sessionStorage.getItem("trip-draft-creation-recovery"))).toBe("pending-example");
 });
