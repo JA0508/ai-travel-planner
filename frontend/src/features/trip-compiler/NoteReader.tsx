@@ -2,15 +2,36 @@
 
 import React, { useRef, useState } from "react";
 import { getTripApiBaseUrl } from "@/components/trip/tripRuntimeConfig";
+import { mergeCopiedText, originalNotes } from "./copiedNote";
 import { appendNote, noteLinks } from "./noteSources";
 
 export function NoteReader({source, update, busy, setBusy}: {
   source: string; update: (text: string) => void; busy: boolean; setBusy: (value: boolean) => void;
 }) {
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const originals = originalNotes(source);
   const file = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   const [done, setDone] = useState<string[]>([]);
   const links = noteLinks(source).filter(link => !done.includes(link));
+  async function pasteBody() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = mergeCopiedText(source, await navigator.clipboard.readText());
+      if (result.text !== undefined) update(result.text);
+      else setError(result.error);
+    } catch {
+      setError("浏览器无法读取剪贴板，请在笔记末尾换行粘贴正文。");
+      requestAnimationFrame(() => {
+        editor.current?.focus();
+        editor.current?.setSelectionRange(source.length, source.length);
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
   async function read(image?: File) {
     if (busy) return;
     if (image && (!["image/png", "image/jpeg"].includes(image.type) || image.size > 8 * 1024 * 1024)) {
@@ -62,13 +83,22 @@ export function NoteReader({source, update, busy, setBusy}: {
   }
   return <>
     <label>笔记内容
-      <textarea rows={4} maxLength={12000} placeholder={"粘贴小红书分享链接、攻略正文或截图\n多篇笔记可以分行粘贴"} value={source}
+      <textarea ref={editor} rows={4} maxLength={12000} placeholder={"粘贴小红书分享链接、攻略正文或截图\n多篇笔记可以分行粘贴"} value={source}
         onPaste={event => {
           const picture = event.clipboardData.files[0];
           if (picture) { event.preventDefault(); void read(picture); }
         }}
         onChange={event => { update(event.target.value); setError(""); }} />
     </label>
+    {originals.length > 0 && <div className="note-original">
+      <div>
+        {originals.map((url, i) => <a key={url} href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
+          打开原笔记{originals.length > 1 ? ` ${i + 1}` : ""} ↗
+        </a>)}
+        <button type="button" onClick={pasteBody}>粘贴正文</button>
+      </div>
+      <small>复制原文里的行程段落，回来点「粘贴正文」。原有地点和修改都会保留。</small>
+    </div>}
     <div className="note-tools">
       <input ref={file} type="file" hidden accept="image/png,image/jpeg" onChange={e => {
         const image = e.target.files?.[0];

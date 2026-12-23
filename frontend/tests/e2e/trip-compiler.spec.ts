@@ -2381,3 +2381,29 @@ test("System share POST opens a private review once without URLs in navigation",
   await expect(page.getByLabel("笔记内容")).toHaveValue("");
   expect(await page.evaluate(() => sessionStorage.getItem("trip-draft-creation-recovery"))).toBe("pending-example");
 });
+
+test("Original note and one tap paste keep edits and recover from clipboard denial", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/trip-compiler?notes=1");
+  const source = page.getByLabel("笔记内容");
+  const share = "山丹马场野骑攻略 https://xhslink.com/o/example";
+  await source.fill(share);
+  await expect(page.getByRole("link", {name:"打开原笔记"})).toHaveAttribute("href", "https://xhslink.com/o/example");
+  await page.getByLabel("编辑山丹马场").fill("山丹军马场");
+  const paste = page.getByRole("button", {name:"粘贴正文"});
+  await page.evaluate(() => Object.defineProperty(navigator.clipboard, "readText", {
+    configurable: true, value: async () => "Day1：09:30 山丹马场（野骑） → 15:00 七彩丹霞（看日落）",
+  }));
+  await paste.click();
+  await expect(page.getByLabel("选取七彩丹霞")).toBeChecked();
+  await paste.click();
+  await expect(page.getByText(/这段文字已在笔记里/)).toBeVisible();
+  await page.evaluate(() => Object.defineProperty(navigator.clipboard,"readText",{value:async () => { throw new Error(); }}));
+  await paste.click();
+  await expect(source).toBeFocused();
+  await expect(source).toHaveValue(new RegExp("^山丹马场野骑攻略"));
+  await page.keyboard.insertText("\n景点：平山湖大峡谷");
+  await expect(page.getByLabel("选取平山湖大峡谷")).toBeChecked();
+  await page.getByRole("button",{name:"写入旅行需求"}).click();
+  await expect(page.locator("#trip-compiler-input")).toHaveValue("想去山丹军马场、七彩丹霞、平山湖大峡谷。");
+});

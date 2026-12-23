@@ -71,3 +71,23 @@ test("share captions yield optional geographic clues separately from the trip st
   assert.deepEqual(sharePlaceHints("景点：祁连山\n" + text), []);
   assert.deepEqual(sharePlaceHints("https://xhslink.com/o/only"), []);
 });
+
+import { originalNotes, mergeCopiedText } from "./copiedNote";
+
+test("open only recognized original note paths and upgrade legacy links", () => {
+  assert.deepEqual(originalNotes(String.raw`https\://xhslink.com/o/test http://www.xiaohongshu.com/discovery/item/abc?x=2
+https://xhslink.com.evil.com/o/test https://xhslink.com/login/other https://www.xiaohongshu.com/redirect https://xhslink.com/o/test`),
+    ["https://xhslink.com/o/test", "https://www.xiaohongshu.com/discovery/item/abc?x=2"]);
+});
+
+test("merging copied body protects existing text and catches a repeated share or overflow", () => {
+  const source = "山丹马场野骑攻略 https://xhslink.com/o/test";
+  for (const text of [" ", source, "https://xhslink.com/o/test", "a".repeat(12001)]) {
+    assert.ok("error" in mergeCopiedText(source, text));
+  }
+  assert.deepEqual(mergeCopiedText(source, " 景点：七彩丹霞 "), {text: source + "\n景点：七彩丹霞"});
+});
+
+test("copied route with timed stops and annotations yields editable places only", () => {
+  assert.deepEqual(notePlaces("Day1：09:30 山丹马场（野骑） → 15:00 七彩丹霞（看日落）"), ["山丹马场", "七彩丹霞"]);
+});

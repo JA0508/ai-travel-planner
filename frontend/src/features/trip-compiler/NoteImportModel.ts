@@ -16,7 +16,9 @@ function linePlaces(raw: string): string[] {
   const names = listed
     ? text.replace(listLabel, "").split(/[。！!|｜]/)[0].split(/[-→➡、，,>]+|(?<=[\u4e00-\u9fff]{2})和(?=..)/)
     : text.split("、").flatMap(titlePlace);
-  return [...names, ...tags.flatMap(titlePlace)];
+  const stops = listed ? names.map(name => withoutLeadingTime(name.trim())
+    .replace(/\(\s*(?:野骑|骑马|看日落|看日出|拍照|打卡|停留\d+分钟)\s*\)$/, "")) : names;
+  return [...stops, ...tags.flatMap(titlePlace)];
 }
 
 export function notePlaces(source: string): string[] {

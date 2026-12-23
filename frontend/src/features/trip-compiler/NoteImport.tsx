@@ -138,6 +138,10 @@ function NoteStyles() {
     .tc-note-places small{white-space:nowrap;color:#704331}
     .tc-note-places>div{display:flex;align-items:center;gap:6px}
     .tc-note input[type=checkbox]{accent-color:var(--moss);width:18px;height:18px;flex:none}
+    .tc-note .note-original{border-left:3px solid var(--moss);padding-left:10px}
+    .tc-note .note-original div{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
+    .tc-note .note-original a{font-weight:700;color:var(--moss);padding:10px 0;text-underline-offset:4px}
+    .tc-note .note-original small{display:block;margin-top:6px;font-size:12px}
     .tc-note .note-tools{display:flex;gap:10px;flex-wrap:wrap}
     .tc-note .note-tools button{color:var(--ink);background:transparent;border:1px solid #9a9b95;padding:8px 12px}
     .tc-note .note-times{border-left:3px solid #b63c24;padding-left:10px}
