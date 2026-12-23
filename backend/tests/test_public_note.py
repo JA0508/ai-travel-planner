@@ -94,3 +94,22 @@ def test_limits_and_no_input_echo(preview, monkeypatch):
     monkeypatch.setattr(public_note, "_attempts", deque(maxlen=1))
     assert client.post(ENDPOINT, json={"url": NOTE}).status_code == 200
     assert client.post(ENDPOINT, json={"url": NOTE}).status_code == 429
+
+
+def test_wechat_o_share_keeps_redirect_validation(preview):
+    client, pages = preview
+    link = "https://xhslink.com/o/example"
+    pages[link] = pages[SHORT]
+    assert client.post(ENDPOINT, json={"url": link}).status_code == 200
+    pages[link] = FixturePage(302, {"location": "https://example.com/explore/example"})
+    assert client.post(ENDPOINT, json={"url": link}).status_code == 422
+    pages[link + "/extra"] = pages[SHORT]
+    assert client.post(ENDPOINT, json={"url": link + "/extra"}).status_code == 422
+
+
+def test_missing_short_host_policy_is_distinct_from_an_unreadable_note(preview):
+    client, pages = preview
+    pages["https://xhslink.com/robots.txt"] = FixturePage(404)
+    result = client.post(ENDPOINT, json={"url": SHORT})
+    assert result.status_code == 422
+    assert result.json()["detail"] == "public_note_policy_unavailable"

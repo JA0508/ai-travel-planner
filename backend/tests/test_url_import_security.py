@@ -386,3 +386,26 @@ class FakeSocket:
 
     def close(self) -> None:
         return None
+
+
+def test_macos_import_uses_system_bundle_only_for_unconfigured_empty_store(monkeypatch):
+    import ssl
+    from unittest.mock import Mock
+    from app.imports import url_fetcher
+
+    context = Mock(spec=ssl.SSLContext)
+    context.cert_store_stats.return_value = {"x509_ca": 0}
+    monkeypatch.setattr(ssl, "create_default_context", lambda: context)
+    monkeypatch.setattr("sys.platform", "darwin")
+    monkeypatch.setattr(Path, "is_file", lambda self: True)
+    monkeypatch.delenv("SSL_CERT_FILE", raising=False)
+    monkeypatch.delenv("SSL_CERT_DIR", raising=False)
+    assert url_fetcher.import_tls_context() is context
+    context.load_verify_locations.assert_called_once_with(cafile="/etc/ssl/cert.pem")
+    context.reset_mock()
+    monkeypatch.setenv("SSL_CERT_FILE", "/custom/roots.pem")
+    url_fetcher.import_tls_context()
+    monkeypatch.delenv("SSL_CERT_FILE")
+    context.cert_store_stats.return_value = {"x509_ca": 12}
+    url_fetcher.import_tls_context()
+    context.load_verify_locations.assert_not_called()

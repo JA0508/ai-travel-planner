@@ -1,4 +1,4 @@
-import { withoutLeadingTime } from "./noteSources";
+import { normalizeShareText, withoutLeadingTime } from "./noteSources";
 const placeEnding = /(?:轻轨站|地铁站|步道|二厂|一棵树|马场|博物馆|美术馆|纪念馆|广场|公园|古镇|街区|老街|景区|乐园|长城|寺|宫|塔|湖|山|村|桥|洞|碑|园|岛|湾|峡|城|滩|巷|街|寺院|草原|沙漠|瀑布)$/;
 const listLabel = /^(?:(?:day|d)\s*\d+|第[一二三四五六七八九十\d]+天|(?:我)?想去|必去景点|打卡地点|景点|地点|路线|行程|地址|📍)\s*[:：]?\s*/i;
 const link = /(?:https?:\/\/|(?:www\.)?(?:xhslink|xiaohongshu)\.com\/)\S+/gi;
@@ -20,7 +20,7 @@ function linePlaces(raw: string): string[] {
 }
 
 export function notePlaces(source: string): string[] {
-  const names = source.normalize("NFKC").replace(link, " ").replaceAll("[话题]", "")
+  const names = normalizeShareText(source).normalize("NFKC").replace(link, " ").replaceAll("[话题]", "")
     .split(/[\r\n；;]+/).flatMap(linePlaces)
     .map((name) => name.replace(/^[\s️📍]+/u, "").trim())
     .filter((name) => /^[\p{Script=Han}A-Za-z0-9·]{2,24}$/u.test(name)

@@ -53,3 +53,10 @@ test("recommended times remain source hints, not fixed events", () => {
   assert.equal(appendNote("第一篇","第二篇"), "第一篇\n第二篇");
   assert.equal(appendNote("第一篇","第一篇"), "第一篇");
 });
+
+test("WeChat escaped share preserves the title and normalizes only the scheme", () => {
+  const share = String.raw`山丹马场野骑攻略 ❄️祁连山的雪 ... https\://xhslink.com/o/test-note 带上口令，来【小红书】看笔记全文\~`;
+  assert.deepEqual(noteLinks(share), ["https://xhslink.com/o/test-note"]);
+  assert.deepEqual(notePlaces(share), ["山丹马场"]);
+  assert.deepEqual(noteLinks(String.raw`https\://xhslink.com.example.org/o/test`), []);
+});

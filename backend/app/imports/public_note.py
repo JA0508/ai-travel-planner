@@ -46,7 +46,7 @@ class NotePolicy(URLNetworkPolicy):
         url = super().normalize_url(raw_url)
         if url.scheme != "https" or url.port != 443 or url.host not in _SHORT | _LONG:
             raise ValueError("Unsupported host")
-        pattern = r"/(?:a/)?[\w-]+/?" if url.host in _SHORT else r"/(?:explore|discovery/item)/[\w-]+/?"
+        pattern = r"/(?:[ao]/)?[\w-]+/?" if url.host in _SHORT else r"/(?:explore|discovery/item)/[\w-]+/?"
         if url.path != "/robots.txt" and not re.fullmatch(pattern, url.path, re.ASCII):
             raise ValueError("Unsupported path")
         return url
@@ -59,6 +59,10 @@ class NotePolicy(URLNetworkPolicy):
         return target
 
 
+class NotePolicyUnavailable(ValueError):
+    pass
+
+
 class _NoteFetcher(SecureURLFetcher):
     def _validated_get(self, url: NormalizedURL) -> RawHTTPResponse:
         response = super()._validated_get(url)
@@ -66,10 +70,10 @@ class _NoteFetcher(SecureURLFetcher):
             return response
         # The shared parser expects uncompressed rules and only reads the first 256 KiB.
         if response.status_code != 200:
-            raise ValueError("Robots policy unavailable")
+            raise NotePolicyUnavailable("Robots policy unavailable")
         rules = decode_content(response.body, response.headers.get("content-encoding"), limits=self.limits)
         if len(rules) > 256 * 1024 or not re.search(r"(?im)^user-agent\s*:", rules.decode("utf-8")):
-            raise ValueError("Robots policy unreadable")
+            raise NotePolicyUnavailable("Robots policy unreadable")
         return replace(response, body=rules)
 
 
@@ -159,5 +163,7 @@ async def public_note(request: Request, response: Response):
     response.headers["Cache-Control"] = "no-store"
     try:
         return await run_in_threadpool(read_public_note, payload.url)
+    except NotePolicyUnavailable:
+        raise HTTPException(422, "public_note_policy_unavailable") from None
     except (TripError, ValueError, OSError, AssertionError):
         raise HTTPException(422, "public_note_unavailable") from None

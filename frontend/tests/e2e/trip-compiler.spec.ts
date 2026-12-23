@@ -2319,3 +2319,18 @@ test.describe("Local screenshot acceptance", () => {
     await expect(page.getByRole("checkbox", {name:/燃油|机建/})).toHaveCount(0);
   });
 });
+
+test("Escaped WeChat short link keeps the title usable when preview is blocked", async ({page}) => {
+  await page.goto("/trip-compiler?notes=1");
+  const share = String.raw`山丹马场野骑攻略 ❄️祁连山的雪 ... https\://xhslink.com/o/sample 带上口令，来【小红书】看笔记全文\~`;
+  await page.getByLabel("笔记内容").fill(share);
+  await page.route("**/api/imports/public-note", route => {
+    expect(route.request().postDataJSON()).toEqual({url:"https://xhslink.com/o/sample"});
+    return route.fulfill({status:422,json:{detail:"public_note_policy_unavailable"}});
+  });
+  await page.getByRole("button", {name:"读取公开笔记"}).click();
+  await expect(page.getByText(/未能确认网站的访问规则/)).toBeVisible();
+  await expect(page.getByLabel("笔记内容")).toHaveValue(share);
+  await page.getByRole("button",{name:"写入旅行需求"}).click();
+  await expect(page.locator("#trip-compiler-input")).toHaveValue("想去山丹马场。");
+});

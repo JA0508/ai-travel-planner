@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import gzip
+import os
 import re
 import socket
 import ssl
+import sys
 import time
 import zlib
 from dataclasses import dataclass, field
 from email.parser import Parser
+from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlsplit, urlunsplit
 from urllib.robotparser import RobotFileParser
@@ -240,6 +243,15 @@ class SecureURLFetcher:
             raise TripError("import_url_upstream_timeout", "URL fetch exceeded the total timeout.", 504)
 
 
+def import_tls_context() -> ssl.SSLContext:
+    context = ssl.create_default_context()
+    # Some macOS Python builds have no bundled CA roots. Respect custom trust settings.
+    if (sys.platform == "darwin" and not {"SSL_CERT_FILE", "SSL_CERT_DIR"}.intersection(os.environ)
+            and not context.cert_store_stats()["x509_ca"] and Path("/etc/ssl/cert.pem").is_file()):
+        context.load_verify_locations(cafile="/etc/ssl/cert.pem")
+    return context
+
+
 class SocketHTTPTransport:
     environment_proxy_disabled = True
     tls_verification_preserved = True
@@ -256,7 +268,7 @@ class SocketHTTPTransport:
         try:
             peer_ip = sock.getpeername()[0]
             if url.scheme == "https":
-                context = ssl.create_default_context()
+                context = import_tls_context()
                 stream = context.wrap_socket(sock, server_hostname=url.host)
             else:
                 stream = sock
