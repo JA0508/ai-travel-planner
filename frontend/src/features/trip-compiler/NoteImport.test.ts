@@ -91,3 +91,8 @@ test("merging copied body protects existing text and catches a repeated share or
 test("copied route with timed stops and annotations yields editable places only", () => {
   assert.deepEqual(notePlaces("Day1：09:30 山丹马场（野骑） → 15:00 七彩丹霞（看日落）"), ["山丹马场", "七彩丹霞"]);
 });
+
+test("a standalone stop is not a duplicate of part of a caption", () => {
+  assert.deepEqual(mergeCopiedText("西湖边", "西湖"), {text:"西湖边\n西湖"});
+  assert.ok("error" in mergeCopiedText("西湖边\n西湖\n灵隐寺", "西湖"));
+});
