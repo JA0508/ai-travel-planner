@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useRef, useState } from "react";
+import { NoteReader } from "./NoteReader";
+import { timedLines } from "./noteSources";
 import { notePlaces, noteRequest, validDuration } from "./NoteImportModel";
 
 type Props = { onInsert: (text: string) => void; disabled: boolean };
@@ -9,10 +11,15 @@ type Candidate = { name: string; selected: boolean };
 export function NoteImport({ onInsert, disabled }: Props) {
   const toggle = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  React.useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("notes") === "1") setOpen(true);
+  }, []);
+  const [reading, setReading] = useState(false);
   const [source, setSource] = useState("");
   const [city, setCity] = useState("");
   const [days, setDays] = useState("");
   const [edits, setEdits] = useState(new Map<string, Candidate>());
+  const times = timedLines(source);
   const candidates = notePlaces(source).map((key) => ({ key, ...(edits.get(key) ?? { name: key, selected: true }) }));
   const request = noteRequest(city, days, candidates.filter((item) => item.selected).map((item) => item.name));
 
@@ -25,16 +32,17 @@ export function NoteImport({ onInsert, disabled }: Props) {
 
   return <div className="tc-note">
     <NoteStyles />
-    <button ref={toggle} type="button" disabled={disabled} aria-expanded={open} onClick={() => setOpen(!open)}>
+    <button ref={toggle} type="button" disabled={disabled || reading} aria-expanded={open} onClick={() => setOpen(!open)}>
       <span aria-hidden="true">{open ? "−" : "＋"}</span> 小红书笔记导入
     </button>
-    {open && <fieldset disabled={disabled} onKeyDown={(event) => {
+    {open && <fieldset disabled={disabled || reading} onKeyDown={(event) => {
       if (event.key === "Enter" && event.target instanceof HTMLInputElement && !event.nativeEvent.isComposing) event.preventDefault();
     }}>
-      <label>笔记内容
-        <textarea rows={3} maxLength={12000} placeholder={"粘贴微信分享的标题或正文，多篇请换行。\n例如，Day 1：洪崖洞 → 解放碑"}
-          value={source} onChange={(event) => setSource(event.target.value)} />
-      </label>
+      <NoteReader source={source} update={setSource} busy={reading} setBusy={setReading} />
+      {times.length > 0 && <div className="note-times"><strong>笔记里的时间 · 仅供参考</strong>
+        {times.map(line => <div key={line}>{line}</div>)}
+        <small>如有确定的预约，写入后请在旅行需求中补充日期和时间。</small>
+      </div>}
       <div role="status">{candidateHint(source, candidates.length)}</div>
       {candidates.length > 0 && <>
         <div className="tc-note-places">
@@ -58,13 +66,12 @@ export function NoteImport({ onInsert, disabled }: Props) {
 
 function candidateHint(source: string, count: number) {
   if (count) return `找到 ${count} 个候选地点，请核对名称并勾选想去的地点。`;
-  if (/xhslink\.com|xiaohongshu\.com|https?:\/\//i.test(source)) return "请粘贴笔记正文或标题，无法直接读取分享链接。";
-  return source.trim() ? "未识别到地点。可以补充一行「景点：洪崖洞、解放碑」。" : "仅从粘贴的文字中提取候选地点，不读取链接。";
+  if (/xhslink\.com|xiaohongshu\.com|https?:\/\//i.test(source)) return "可尝试读取公开笔记。若无法直接读取分享链接，请粘贴正文或截图。";
+  return source.trim() ? "未识别到地点。可以补充一行「景点：洪崖洞、解放碑」。" : "可合并多篇笔记，重复地点只保留一次。";
 }
 
 function NoteStyles() {
   return <style>{`
-    .tc-page[data-visual-shell="road-movie-v0"].tc-input:has(.tc-note fieldset){grid-template-rows:minmax(100svh,auto)}
     .tc-note{min-width:0;width:min(100%,760px);font-size:14px;color:var(--ink)}
     .tc-note > button[aria-expanded]{background:var(--paper-light);padding:10px 14px;border-radius:4px}
     .tc-note > button[aria-expanded] span{color:#456859}
@@ -80,6 +87,10 @@ function NoteStyles() {
     .tc-note-places{max-height:210px;overflow:auto;padding:3px}
     .tc-note-places>div{display:flex;align-items:center;gap:6px}
     .tc-note input[type=checkbox]{accent-color:var(--moss);width:18px;height:18px;flex:none}
+    .tc-note .note-tools{display:flex;gap:10px;flex-wrap:wrap}
+    .tc-note .note-tools button{color:var(--ink);background:transparent;border:1px solid #9a9b95;padding:8px 12px}
+    .tc-note .note-times{border-left:3px solid #b63c24;padding-left:10px}
+    .tc-note [role=alert]{color:#9c291a}
     .tc-note fieldset button{justify-self:start;background:var(--ink);color:var(--paper-light);padding:10px 14px}
   `}</style>;
 }

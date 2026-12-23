@@ -14,13 +14,13 @@ const componentPath = fileURLToPath(new URL("./TripCompilerWorkspace.tsx", impor
 
 test("trip compiler starts with one clear text input and no technical fields", () => {
   const html = renderToStaticMarkup(<TripCompilerWorkspace />);
-  assert.match(html, /把旅行想法，/);
-  assert.match(html, /变成一份看得懂的路线。/);
+  assert.match(html, /收藏了，就出发。/);
+  assert.match(html, /旅程编辑部/);
   assert.match(html, /开始编排行程/);
   assert.match(html, /杭州两日轻松游/);
   assert.match(html, /shanghai-street-hero\.png/);
   assert.match(html, /data-visual-shell="road-movie-v0"/);
-  assert.match(html, /不用一次规划完/);
+  assert.match(html, /小红书笔记导入/);
   assert.doesNotMatch(html, /revision_id/i);
   assert.doesNotMatch(html, /trace_id/i);
   assert.doesNotMatch(html, /schema version/i);

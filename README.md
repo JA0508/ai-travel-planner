@@ -168,7 +168,11 @@ The repository currently contains a substantial planning foundation:
 
 ### 从微信笔记到同行编辑
 
-在 `/trip-compiler` 展开“小红书笔记导入”，粘贴一篇或多篇标题、地点清单或路线正文。浏览器按行提取候选，支持改名、取消勾选、补充城市和天数。不会抓取链接、读取微信或识别截图。只有写入需求后提交的文字进入规划流程。预约时间、到离开约束请在需求框核对并补充，笔记中的时间不会自动纳入排程。确认地点、生成并选定路线后，可从“邀请同行人”生成链接。
+从首页点击“小红书笔记导入”，或进入 `/trip-compiler?notes=1`。可以混合粘贴标题、正文、公开链接和截图。浏览器按行去重提取地点，支持改名和勾选。推荐时间只作参考，写入后请在需求框补充预约、到离开时间。核对地点时可通过分布图跳转至对应地点，图中只展示已经核验且有有效坐标的点位，不能据此推算路程。
+
+- 点击“读取公开笔记”后，`POST /imports/public-note` 每次处理一个链接。仅使用允许访问的小红书公开页面标题和描述，可能不完整。受 `IMPORT_URL_ENABLED` 控制。禁止访问、登录限制、短链无法展开或缺少公开摘要时请改用文字或截图。
+- 在笔记框粘贴图片或上传截图会调用 `POST /imports/note-ocr`。仅支持不超过 8 MiB、1600 万像素的静态 PNG/JPEG。后端需要 macOS、Swift 工具链和 Vision，其他环境请粘贴文字。先裁掉私人信息。图片和链接不写入行程数据库，不访问微信账号。核对并提交的旅行需求才进入草稿。
+- 在 macOS 上可将 `TRIP_RANCH_SCREENSHOT` 设为含“山丹马场野骑攻略”标题的本地测试图片绝对路径，在 frontend 下运行 `npm run test:e2e:trip-compiler -- --grep 'ranch screenshot'`。启用此参数时关闭 Playwright 自动截图、录像和追踪。请勿提交个人图片。
 
 每次 `POST /trips/{trip_id}/edit-invite` 创建一个 7 天有效的编辑链接并替换旧授权。任何持链接的人都可以查看路线及历史版本、预览调整、确认修改和撤销，请只在可信小群中发送。浏览器清除链接片段后通过 `POST .../edit-invite/accept` 换取独立 HttpOnly 会话。刷新可查看他人已保存的版本。发起人用 `POST .../edit-invite/revoke` 统一撤销，旧链接和已有编辑会话后续请求均失效，已下载的内容无法收回。行程读取返回 `access_role` 和 `edit_invite_active`。SQLite 迁移 0018 保存授权摘要和到期时间。跨设备须使用双方都能访问的同一 HTTPS 站点，localhost 链接仅供本机验证。
 

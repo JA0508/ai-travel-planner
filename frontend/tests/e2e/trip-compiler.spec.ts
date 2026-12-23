@@ -908,6 +908,14 @@ test("Trip Compiler keeps the Draft Intent to candidate flow usable on mobile", 
   await expect(page.getByRole("heading", { name: "这些是我理解到的旅行安排。" })).toBeVisible();
   await page.screenshot({ path: join(SCREENSHOT_DIRECTORY, "mobile-confirm-intent.png") });
   await confirmVisiblePlaces(page);
+  const atlas = page.getByRole("region", {name: "地点分布"});
+  await expect(atlas).toBeVisible();
+  const pin = atlas.locator(".atlas-index a").first();
+  const target = await pin.getAttribute("href");
+  await atlas.screenshot({path:join(SCREENSHOT_DIRECTORY, "mobile-atlas.png")});
+  await pin.click();
+  await expect(page.locator(target!)).toBeFocused();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole("button", { name: "生成我的路线" }).click();
   await expect(page.getByRole("heading", { name: "路线怎么不同，一眼就能看懂。" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -2259,8 +2267,8 @@ test("Mobile WeChat titles keep the ranch editable and skip airfare posts", asyn
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page.getByRole("link", { name: /小红书笔记导入/ }).click();
-  await page.getByRole("button", { name: "小红书笔记导入" }).click();
-  await expect(page.locator(".tc-note fieldset label").first()).toHaveCSS("color", "rgb(23, 23, 23)");
+  await expect(page.getByRole("button", {name:"小红书笔记导入"})).toHaveAttribute("aria-expanded","true");
+  await expect(page.locator(".tc-note fieldset label").first()).toHaveCSS("color", "rgb(23, 47, 66)");
   expect(await page.locator(".tc-note").evaluate(node => node.getBoundingClientRect().top + window.scrollY)).toBeGreaterThanOrEqual(0);
   const source = page.getByLabel("笔记内容");
   await source.fill("https://xhslink.com/a/example");
@@ -2276,4 +2284,38 @@ test("Mobile WeChat titles keep the ranch editable and skip airfare posts", asyn
   await page.getByLabel("编辑山丹马场").fill("山丹军马场");
   await page.getByRole("button", { name: "写入旅行需求" }).click();
   await expect(page.locator("#trip-compiler-input")).toHaveValue("张掖两天，想去山丹军马场。");
+});
+
+test("Note desk recovers from a blocked link and combines a screenshot without scheduling suggested times", async ({ page }) => {
+  await page.goto("/trip-compiler");
+  await page.getByRole("button", { name: "小红书笔记导入" }).click();
+  const source = page.getByLabel("笔记内容");
+  await source.fill("https://xhslink.com/a/example");
+  let count = 0;
+  await page.route("**/api/imports/public-note", route => route.fulfill(++count === 1
+    ? { status: 422, json: {} } : { json: { text: "09:30 西湖" } }));
+  await page.getByRole("button", { name: "读取公开笔记" }).click();
+  await expect(page.getByRole("alert").filter({hasText:"截图"})).toBeVisible();
+  await page.getByRole("button", { name: "读取公开笔记" }).click();
+  await expect(page.getByLabel("编辑西湖")).toHaveValue("西湖");
+  await page.route("**/api/imports/note-ocr", route => route.fulfill({ json: { text: "景点：西湖、灵隐寺" } }));
+  await page.locator('.tc-note input[type=file]').setInputFiles({name:"note.png",mimeType:"image/png",buffer:await page.screenshot()});
+  await expect(page.getByRole("checkbox")).toHaveCount(2);
+  await expect(page.getByText("09:30 西湖",{exact:true})).toBeVisible();
+  await page.getByRole("button", {name:"写入旅行需求"}).click();
+  await expect(page.locator("#trip-compiler-input")).toHaveValue("想去西湖、灵隐寺。");
+});
+
+test.describe("Local screenshot acceptance", () => {
+  test("Recognize a local ranch screenshot through the real OCR service", async ({ page }) => {
+    const path = process.env.TRIP_RANCH_SCREENSHOT;
+    test.skip(!path || process.platform !== "darwin", "Requires a local test screenshot and macOS Vision");
+    await page.goto("/trip-compiler");
+    await page.getByRole("button", {name:"小红书笔记导入"}).click();
+    const result = page.waitForResponse(response => response.url().endsWith("/imports/note-ocr"));
+    await page.locator(".tc-note input[type=file]").setInputFiles(path!);
+    expect((await result).status()).toBe(200);
+    await expect(page.getByLabel("编辑山丹马场")).toHaveCount(1);
+    await expect(page.getByRole("checkbox", {name:/燃油|机建/})).toHaveCount(0);
+  });
 });

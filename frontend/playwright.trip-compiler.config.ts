@@ -29,6 +29,7 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "retain-on-failure",
+    ...(process.env.TRIP_RANCH_SCREENSHOT ? { trace: "off", screenshot: "off", video: "off" } as const : {}),
   },
   webServer: [
     {

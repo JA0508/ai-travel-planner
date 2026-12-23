@@ -8,7 +8,8 @@ import { ExecutableRoutePreview, type LatestRouteReloadResult } from "@/features
 import type { RoutePreviewItinerary } from "@/features/executable-route-preview/routePreviewModel";
 import type { TripMetadata, TripRevisionMetadata } from "@/features/trip-workspace/tripPersistence";
 import { PlanCandidateComparison, type PlanCandidateResponse } from "./PlanCandidateComparison";
-import { NoteImport } from "./NoteImport";
+import { EditorialDesk, Imprint } from "./EditorialDesk";
+import { PlaceAtlas } from "./PlaceAtlas";
 import { readInvitation } from "./editInvitation";
 import { ShareRoadbook } from "./ShareRoadbook";
 import { RouteVersionHistory } from "./RouteVersionHistory";
@@ -19,7 +20,7 @@ type PlaceOption = { provider_place_id: string; canonical_name: string; address_
 import { placeConfirmationHint } from "./placeConfirmationCopy";
 import { TransferEndpointForm } from "./TransferEndpointForm";
 
-type PlaceIdentity = { stable_id: string; original_name: string; canonical_name?: string | null; ownership: "must" | "optional" | "fixed" | "arrival" | "departure" | "arrival_endpoint" | "departure_endpoint"; transfer_endpoint_time?: string | null; resolution_status: "verified" | "ambiguous" | "unresolved"; confirmation_options: PlaceOption[] };
+type PlaceIdentity = { latitude?: number | null; longitude?: number | null; stable_id: string; original_name: string; canonical_name?: string | null; ownership: "must" | "optional" | "fixed" | "arrival" | "departure" | "arrival_endpoint" | "departure_endpoint"; transfer_endpoint_time?: string | null; resolution_status: "verified" | "ambiguous" | "unresolved"; confirmation_options: PlaceOption[] };
 type FormalIntent = BoundaryContract & { destinations: Array<{ city_name: string }>; date_policy?: { trip_days?: number | null } | null; pace?: { value: "relaxed" | "balanced" | "intensive" } | null; fixed_events: Array<{ title: string; fixed_day?: number | null }>; place_identities: PlaceIdentity[] };
 type Envelope = { planner_ready_status: "ready" | "ready_for_planning" | "needs_clarification" | "blocked" | "ready_with_assumptions"; formal_contract: FormalIntent; clarification_queue: Array<{ question: string; blocking: boolean }> };
 type Revision = { id: string };
@@ -370,31 +371,8 @@ function staleCandidateSelectionMessage(code?: string) {
 }
 
 function Input({ text, busy, onText, onSubmit }: { text: string; busy: boolean; onText: (value: string) => void; onSubmit: (event: FormEvent) => void }) {
-  return <main className="tc-page tc-input" data-visual-shell="road-movie-v0">
-    <section className="tc-cover-copy">
-      <div className="tc-cover-nav"><span className="tc-wordmark"><i aria-hidden="true">✦</i> 旅程编辑部</span><span>FIELD NOTES / 01</span></div>
-      <p className="tc-eyebrow">AI Trip Compiler</p>
-      <h1>把旅行想法，<em>变成一份看得懂的路线。</em></h1>
-      <p className="tc-cover-lead">不是填表。先说说你想逃去哪里，我们会把想去的地方、时间边界和固定安排，串成一条能走的路。</p>
-      <NoteImport disabled={busy} onInsert={(request) => {
-        onText([request, text.trim()].filter(Boolean).join("\n"));
-        document.getElementById("trip-compiler-input")?.focus();
-      }} />
-      <form className="tc-composer" onSubmit={onSubmit}>
-        <div className="tc-composer-heading"><label htmlFor="trip-compiler-input">这一趟，你已经知道些什么？</label><span>随便说，剩下的我们来整理。</span></div>
-        <textarea id="trip-compiler-input" value={text} onChange={(event) => onText(event.target.value)} rows={7} disabled={busy} autoFocus placeholder={EXAMPLES[0][1]} />
-        <div className="tc-composer-footer"><div className="tc-examples" aria-label="旅行灵感示例">{EXAMPLES.map(([label, value], index) => <button type="button" key={label} onClick={() => onText(value)}><b>0{index + 1}</b>{label}</button>)}</div><button className="tc-primary" type="submit" disabled={busy || !text.trim()}><span>{busy ? "正在整理" : "开始编排行程"}</span><i aria-hidden="true">→</i></button></div>
-      </form>
-      <p className="tc-cover-note"><span aria-hidden="true">↳</span> 不用一次规划完。路上还可以改变主意。</p>
-    </section>
-    <section className="tc-cover-image" aria-label="雨后上海街头旅行场景">
-      <img src={EDITORIAL_HERO_IMAGE} alt="雨后上海街头的咖啡馆与自行车" />
-      <div className="tc-cover-city" aria-hidden="true">ADVENTURE</div>
-      <div className="tc-cover-stamp"><b>02—03</b><span>DAYS TO<br />GET LOST</span></div>
-      <div className="tc-cover-caption"><span>SHANGHAI FIELD NOTE</span><b>从街角开始，<br />让路线自己长出来。</b></div>
-    </section>
-    <Styles />
-  </main>;
+  return <EditorialDesk text={text} busy={busy} onText={onText} onSubmit={onSubmit}
+    examples={EXAMPLES} photo={EDITORIAL_HERO_IMAGE} />;
 }
 
 function Confirmation({ latest, busy, message, pendingPlaceConfirmation, onConfirmPlace, onRetryPlaceConfirmation, onPlan, onBack }: { latest: Latest; busy: boolean; message: string | null; pendingPlaceConfirmation?: PendingPlaceConfirmation; onConfirmPlace: (latest: Latest, identity: PlaceIdentity, option: PlaceOption) => void; onRetryPlaceConfirmation: (attempt: PendingPlaceConfirmation) => void; onPlan: (latest: Latest) => void; onBack: () => void }) {
@@ -431,7 +409,7 @@ function Confirmation({ latest, busy, message, pendingPlaceConfirmation, onConfi
     <header className="tc-confirm-hero">
       <img src={EDITORIAL_HERO_IMAGE} alt="雨后上海街头的旅行氛围" />
       <div className="tc-confirm-hero-shade" />
-      <div className="tc-confirm-hero-top"><span className="tc-wordmark"><i aria-hidden="true">✦</i> 旅程编辑部</span><button type="button" className="tc-link" onClick={onBack} disabled={busy || confirmationPending}>重新描述 ↗</button></div>
+      <div className="tc-confirm-hero-top"><Imprint/><button type="button" className="tc-link" onClick={onBack} disabled={busy || confirmationPending}>重新描述 ↗</button></div>
       <div className="tc-confirm-city"><span>DESTINATION / {formal.date_policy?.trip_days ?? "?"} DAYS</span><b>{city}</b></div>
       <div className="tc-confirm-hero-copy"><p className="tc-eyebrow">旅行简报</p><h1>这些是我理解到的旅行安排。</h1><p>确认几个关键点，我们就开始把这段时间串起来。</p></div>
     </header>
@@ -449,6 +427,7 @@ function Confirmation({ latest, busy, message, pendingPlaceConfirmation, onConfi
         {formal.fixed_events.length ? <section className="tc-ticket-section"><p className="tc-eyebrow">DON'T MOVE THIS ONE</p><h2>已经留好的时间</h2><div className="tc-ticket-stack">{formal.fixed_events.map((event) => <article className="tc-fixed-ticket" key={event.title}><div className="tc-ticket-day"><span>DAY</span><b>{event.fixed_day == null ? "?" : String(event.fixed_day).padStart(2, "0")}</b></div><div className="tc-ticket-content"><span>FIXED ARRANGEMENT</span><strong>{event.title}</strong><small>这段安排已固定，不会被随意改动。</small></div><span className="tc-ticket-lock">LOCKED</span></article>)}</div></section> : null}
         <section className="tc-place-ledger">
           <div className="tc-ledger-title"><div><p className="tc-eyebrow">PLACE CHECK</p><h2>这些地方，想和你确认一下。</h2></div><span>{required.length ? `${required.length} PLACES` : "OPEN ROUTE"}</span></div>
+          <PlaceAtlas places={required.map(place => ({ ...place, anchor: placeCheckAnchorId(place.stable_id) }))} />
           {required.length ? required.map((identity, index) => <div id={placeCheckAnchorId(identity.stable_id)} className="tc-place" key={identity.stable_id} tabIndex={-1}>
             <span className="tc-place-index">0{index + 1}</span>
             <div className="tc-place-copy">

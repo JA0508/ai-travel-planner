@@ -38,3 +38,18 @@ test("WeChat titles keep concrete stops and separate city hints from sightseeing
   assert.deepEqual(notePlaces("机建燃油费是认真的吗\n山丹马场野骑攻略\n一定要在淡季去张掖\n淡季甘南环线 人均"), ["山丹马场"]);
   assert.deepEqual(notePlaces("洪崖洞、李子坝轻轨站、鹅岭二厂、山城步道、南山一棵树\n📍山丹马场 | 野骑攻略"), ["洪崖洞","李子坝轻轨站","鹅岭二厂","山城步道","南山一棵树","山丹马场"]);
 });
+
+import { noteLinks, timedLines, appendNote } from "./noteSources";
+
+test("only offers explicit supported share URLs and deduplicates them", () => {
+  assert.deepEqual(noteLinks("看 https://xhslink.com/a/ABC，复制 https://xhslink.com/a/ABC\nhttps://www.xiaohongshu.com/explore/123?x=1&b=2"), ["https://xhslink.com/a/ABC", "https://www.xiaohongshu.com/explore/123?x=1&b=2"]);
+  assert.deepEqual(noteLinks("https://xhslink.com.evil.com/p https://evil.example/xhslink.com/a"), []);
+});
+
+test("recommended times remain source hints, not fixed events", () => {
+  const source = "09:30 西湖\n下午 2 点 灵隐寺\n09:30 西湖\n10:00-11:30 龙井村";
+  assert.deepEqual(timedLines(source), ["09:30 西湖","下午 2 点 灵隐寺","10:00-11:30 龙井村"]);
+  assert.deepEqual(notePlaces(source), ["西湖","灵隐寺","龙井村"]);
+  assert.equal(appendNote("第一篇","第二篇"), "第一篇\n第二篇");
+  assert.equal(appendNote("第一篇","第一篇"), "第一篇");
+});

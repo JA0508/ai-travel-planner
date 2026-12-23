@@ -6437,17 +6437,9 @@ function EditorialHeroField({
     <div className="ec-editorial-left" style={{ display: "grid", alignContent: "space-between", gap: 34 }}>
       <div className="ec-editorial-copy" style={{ display: "grid", gap: 28, maxWidth: 540 }}>
         <div style={{ display: "grid", gap: 16 }}>
-          <a href="/trip-compiler"
-            className="ec-home-kicker"
-            style={{
-              width: "fit-content",
-              color: "var(--ec-ochre)",
-              fontSize: 12,
-              fontWeight: 900,
-              letterSpacing: "0.22em",
-              textTransform: "uppercase",
-            }}
-          >
+          <a href="/trip-compiler?notes=1" className="ec-home-kicker"
+            style={{display:"inline-flex", alignItems:"center", gap:10, width:"fit-content", color:"#172f42", fontSize:14, fontWeight:700, textUnderlineOffset:5}}>
+            <img width={34} height={32} src="/icon.svg" alt="" />
             小红书笔记导入 · 和朋友一起排路线 →
           </a>
           <h1
