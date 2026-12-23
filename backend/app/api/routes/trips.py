@@ -24,7 +24,11 @@ from app.imports.domain import (
     URLImportCreateResponse,
 )
 from app.imports.capability_pack import ImportCapabilityPackResponse
-from app.trips.access import capability_cookie_name
+from app.trips.access import capability_cookie_name, verify_capability
+from app.trips.edit_invites import (
+    AcceptEditInvite, EditInvite, InviteAccess, editor_session, issue_invite,
+    require_editor, require_saved_owner,
+)
 from app.trips.dependencies import get_trip_persistence_service, get_trip_repository
 from app.trips.errors import TripError
 from app.trips.candidates import (
@@ -150,6 +154,57 @@ def create_persisted_plan(payload: TripPlanRequest, response: Response) -> TripP
         return trip_error_response(exc)
 
 
+def itinerary_capability(request: Request, trip_id: str) -> str | None:
+    owner = get_trip_capability_from_request(request, trip_id)
+    editor = request.cookies.get(f"trip_editor_{trip_id}")
+    if owner and editor and not verify_capability(owner, get_trip_repository().get_trip(trip_id).capability_hash):
+        return editor
+    return owner or editor
+
+
+@router.post("/{trip_id}/edit-invite", response_model=EditInvite)
+def create_edit_invite(trip_id: str, request: Request, response: Response):
+    if error := validate_write_origin(request):
+        return error
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return issue_invite(get_trip_repository(), trip_id, get_trip_capability_from_request(request, trip_id))
+    except TripError as exc:
+        return trip_error_response(exc)
+
+
+@router.post("/{trip_id}/edit-invite/revoke")
+def revoke_edit_invite(trip_id: str, request: Request):
+    if error := validate_write_origin(request):
+        return error
+    try:
+        repository = get_trip_repository()
+        require_saved_owner(repository, trip_id, get_trip_capability_from_request(request, trip_id))
+        repository.replace_edit_invite(trip_id, None, 0)
+        return {"revoked": True}
+    except TripError as exc:
+        return trip_error_response(exc)
+
+
+@router.post("/{trip_id}/edit-invite/accept", response_model=InviteAccess)
+def accept_edit_invite(trip_id: str, payload: AcceptEditInvite, request: Request, response: Response):
+    if error := validate_write_origin(request):
+        return error
+    try:
+        repository = get_trip_repository()
+        session = editor_session(payload.token.get_secret_value())
+        require_editor(repository, trip_id, session)
+        if verify_capability(get_trip_capability_from_request(request, trip_id), repository.get_trip(trip_id).capability_hash):
+            return InviteAccess(role="owner")
+        response.set_cookie(
+            key=f"trip_editor_{trip_id}", value=session, httponly=True, samesite="strict", path="/",
+            secure=os.getenv("TRIP_CAPABILITY_COOKIE_SECURE", "false").strip().lower() == "true",
+        )
+        return InviteAccess(role="editor")
+    except TripError as exc:
+        return trip_error_response(exc)
+
+
 @router.get("/{trip_id}", response_model=TripCurrentResponse)
 def get_trip(
     trip_id: str,
@@ -158,7 +213,7 @@ def get_trip(
     try:
         return get_trip_persistence_service().get_current_trip(
             trip_id,
-            get_trip_capability_from_request(request, trip_id),
+            itinerary_capability(request, trip_id),
         )
     except TripError as exc:
         return trip_error_response(exc)
@@ -172,7 +227,7 @@ def list_trip_revisions(
     try:
         return get_trip_persistence_service().list_revisions(
             trip_id,
-            get_trip_capability_from_request(request, trip_id),
+            itinerary_capability(request, trip_id),
         )
     except TripError as exc:
         return trip_error_response(exc)
@@ -188,7 +243,7 @@ def get_trip_revision(
         return get_trip_persistence_service().get_revision_detail(
             trip_id,
             revision_id,
-            get_trip_capability_from_request(request, trip_id),
+            itinerary_capability(request, trip_id),
         )
     except TripError as exc:
         return trip_error_response(exc)
@@ -1041,7 +1096,7 @@ def preview_typed_mutation(
     try:
         return get_trip_persistence_service().preview_typed_mutation(
             trip_id=trip_id,
-            capability=get_trip_capability_from_request(request, trip_id),
+            capability=itinerary_capability(request, trip_id),
             payload=payload,
         )
     except TripError as exc:
@@ -1063,7 +1118,7 @@ def preview_local_repair(
     try:
         return get_trip_persistence_service().preview_local_repair(
             trip_id=trip_id,
-            capability=get_trip_capability_from_request(request, trip_id),
+            capability=itinerary_capability(request, trip_id),
             payload=payload,
         )
     except TripError as exc:
@@ -1088,7 +1143,7 @@ def apply_typed_mutation_proposal(
         return get_trip_persistence_service().apply_mutation_proposal(
             trip_id=trip_id,
             proposal_id=proposal_id,
-            capability=get_trip_capability_from_request(request, trip_id),
+            capability=itinerary_capability(request, trip_id),
             idempotency_key=x_idempotency_key,
             payload=payload,
         )
@@ -1147,7 +1202,7 @@ def undo_persisted_revision(
         return get_trip_persistence_service().undo_revision(
             trip_id=trip_id,
             target_revision_id=target_revision_id,
-            capability=get_trip_capability_from_request(request, trip_id),
+            capability=itinerary_capability(request, trip_id),
             idempotency_key=x_idempotency_key,
             base_revision_id=payload.base_revision_id,
         )

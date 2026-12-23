@@ -1,5 +1,6 @@
 "use client";
 
+import { WorkspaceViewSwitch, type WorkspaceView } from "./WorkspaceViewSwitch";
 import { TransferEvidencePanel } from "./TransferEvidencePanel";
 import React, { useEffect, useMemo, useState } from "react";
 import {
@@ -60,6 +61,7 @@ export function SavedLivingRoadbook({
   focusedStopId,
   onReplaceStop,
 }: Props) {
+  const [mobileView, setMobileView] = useState<WorkspaceView>("schedule");
   const workspaceItinerary = useMemo(() => toWorkspaceItinerary(itinerary), [itinerary]);
   const [adjustmentFocus, setAdjustmentFocus] = useState<RoadbookAdjustmentAction | null>(null);
   const workspace = useEditableRouteWorkspaceState({
@@ -136,6 +138,7 @@ export function SavedLivingRoadbook({
   }
 
   function revealAdjustment(action: RoadbookAdjustmentAction) {
+    setMobileView(action.kind === "replace_stop" ? "map" : "schedule");
     const day = editableDays.find((entry) => entry.day === action.day);
     setSelectedDay(action.day);
     setActiveStopId(action.kind === "replace_stop" ? action.stopId : day?.stops[0]?.id ?? null);
@@ -156,7 +159,7 @@ export function SavedLivingRoadbook({
   }, [activeStopId, adjustmentFocus, selectedDay]);
 
   return (
-    <div className="roadbook" data-roadbook-layout="living">
+    <div className="roadbook" data-roadbook-layout="living" data-workspace-view={mobileView}>
       <header className="roadbook__masthead">
         <div>
           <p>LIVING ROADBOOK / SAVED ROUTE</p>
@@ -221,6 +224,7 @@ export function SavedLivingRoadbook({
         {activeStop ? `已选择 ${activeStop.item.name}` : "当前日期还没有可查看的地点"}
       </p>
 
+      <WorkspaceViewSwitch view={mobileView} onChange={setMobileView} />
       <div className="roadbook__layout">
         <section className="roadbook__timeline" aria-label={`第 ${selectedDay} 天路线`}>
           <div className="roadbook__route-line" aria-hidden="true" />
@@ -332,6 +336,27 @@ export function SavedLivingRoadbook({
         </aside>
       </div>
 
+      <style>{`
+        .roadbook-view-switch { display: none; }
+        @media (max-width: 760px) {
+          .roadbook .roadbook__entry-guide, .roadbook .roadbook__mobile-current { display:none; }
+          .roadbook .roadbook__masthead { padding:12px 18px; gap:10px; }
+          .roadbook .roadbook__masthead h1 { font-size:34px; }
+          .roadbook .roadbook__masthead div > span { font-size:11px; line-height:1.5; }
+          .roadbook .roadbook__verification-note { font-size:13px; padding:8px 0; gap:3px; }
+          .roadbook .roadbook__verification-note > p { display:none; }
+          .roadbook .roadbook__verification-note strong { font-size:16px; }
+          .roadbook .roadbook__day-intro { padding:12px 18px; gap:4px; }
+          .roadbook .roadbook__day-intro h2 { font-size:24px; }
+          .roadbook .roadbook__timeline { padding-top:10px; }
+          .roadbook-view-switch { display: flex; gap: 8px; padding: 12px 18px; }
+          .roadbook-view-switch button { flex: 1; min-height: 44px; background: var(--roadbook-paper); color: inherit; border: 1px solid var(--roadbook-line); cursor: pointer; }
+          .roadbook-view-switch button[aria-pressed=true] { background: var(--roadbook-orange); color: white; }
+          .roadbook-view-switch button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+          .roadbook[data-workspace-view=schedule] :is(.roadbook__map-frame,.roadbook__map-heading) { display: none; }
+          .roadbook[data-workspace-view=map] .roadbook__timeline { display: none; }
+        }
+      `}</style>
       <RoadbookStyles />
     </div>
   );

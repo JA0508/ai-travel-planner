@@ -64,6 +64,7 @@ from app.services.poi_discovery_provider import (
     PoiDiscoveryUnavailable,
     default_poi_discovery_provider,
 )
+from .edit_invites import invite_active, require_editor
 from .access import (
     generate_capability,
     generate_proposal_id,
@@ -829,17 +830,19 @@ class TripPersistenceService:
         return PrePlanHandoffApplyResponse(trip=TripMetadata.from_record(current_trip), current_revision=TripRevisionMetadata.from_record(result.revision), draft_intent_revision_id=run.draft_intent_revision_id, handoff=PrePlanHandoffRunMetadata.from_record(applied), itinerary=deserialize_itinerary_snapshot(result.revision.itinerary_snapshot), persistence=TripPersistenceInfo(idempotent_replay=result.idempotent_replay))
 
     def get_current_trip(self, trip_id: str, capability: str | None) -> TripCurrentResponse:
-        trip = self._require_trip_access(trip_id, capability)
+        trip = self._require_itinerary_access(trip_id, capability)
         revision = self.repository.get_revision(trip_id, trip.current_revision_id)
         return TripCurrentResponse(
+            access_role="owner" if verify_capability(capability, trip.capability_hash) else "editor",
+            edit_invite_active=invite_active(self.repository, trip_id),
             trip=TripMetadata.from_record(trip),
             current_revision=TripRevisionMetadata.from_record(revision),
-            itinerary=deserialize_itinerary_snapshot(revision.itinerary_snapshot),
+            itinerary=itinerary_for_viewer(revision.itinerary_snapshot, capability, trip.capability_hash),
             persistence=TripPersistenceInfo(),
         )
 
     def list_revisions(self, trip_id: str, capability: str | None) -> TripRevisionListResponse:
-        trip = self._require_trip_access(trip_id, capability)
+        trip = self._require_itinerary_access(trip_id, capability)
         return TripRevisionListResponse(
             trip=TripMetadata.from_record(trip),
             revisions=[
@@ -854,12 +857,12 @@ class TripPersistenceService:
         revision_id: str,
         capability: str | None,
     ) -> TripRevisionDetailResponse:
-        trip = self._require_trip_access(trip_id, capability)
+        trip = self._require_itinerary_access(trip_id, capability)
         revision = self.repository.get_revision(trip_id, revision_id)
         return TripRevisionDetailResponse(
             trip=TripMetadata.from_record(trip),
             revision=TripRevisionMetadata.from_record(revision),
-            itinerary=deserialize_itinerary_snapshot(revision.itinerary_snapshot),
+            itinerary=itinerary_for_viewer(revision.itinerary_snapshot, capability, trip.capability_hash),
         )
 
     def register_candidate(
@@ -1680,7 +1683,7 @@ class TripPersistenceService:
         capability: str | None,
         payload: PersistedMutationPreviewRequest,
     ) -> PersistedMutationPreviewResponse:
-        trip = self._require_trip_access(trip_id, capability)
+        trip = self._require_itinerary_access(trip_id, capability)
         base_revision = self.repository.get_revision(trip_id, payload.base_revision_id)
         if trip.current_revision_id != payload.base_revision_id:
             raise StaleMutationProposalError(
@@ -1792,7 +1795,7 @@ class TripPersistenceService:
             trip=TripMetadata.from_record(trip),
             current_revision=TripRevisionMetadata.from_record(base_revision),
             proposal=MutationProposalMetadata.from_record(proposal),
-            itinerary=deserialize_itinerary_snapshot(proposal.preview_snapshot),
+            itinerary=itinerary_for_viewer(proposal.preview_snapshot, capability, trip.capability_hash),
             impact_summary=preview.impact_summary,
             invalidated_surfaces=preview.invalidated_surfaces,
             refresh_targets=preview.refresh_targets,
@@ -1807,7 +1810,7 @@ class TripPersistenceService:
     ) -> PersistedMutationPreviewResponse:
         """Turn a user goal into one constrained typed command on the server."""
 
-        trip = self._require_trip_access(trip_id, capability)
+        trip = self._require_itinerary_access(trip_id, capability)
         base_revision = self.repository.get_revision(trip_id, payload.base_revision_id)
         if trip.current_revision_id != payload.base_revision_id:
             raise StaleMutationProposalError(
@@ -2220,7 +2223,7 @@ class TripPersistenceService:
             from .errors import InvalidRevisionOperationError
 
             raise InvalidRevisionOperationError("X-Idempotency-Key is required.")
-        trip = self._require_trip_access(trip_id, capability)
+        trip = self._require_itinerary_access(trip_id, capability)
         proposal = self.repository.get_mutation_proposal(trip_id=trip_id, proposal_id=proposal_id)
         if proposal.execution_kind != "typed_command":
             raise InvalidRevisionOperationError("Mutation proposal is not a typed command proposal.")
@@ -2303,7 +2306,7 @@ class TripPersistenceService:
         return PersistedMutationApplyResponse(
             trip=TripMetadata.from_record(current_trip),
             current_revision=TripRevisionMetadata.from_record(revision),
-            itinerary=deserialize_itinerary_snapshot(revision.itinerary_snapshot),
+            itinerary=itinerary_for_viewer(revision.itinerary_snapshot, capability, trip.capability_hash),
             impact_summary=proposal.impact_summary,
             invalidated_surfaces=proposal.invalidated_surfaces,
             refresh_targets=proposal.invalidated_surfaces,
@@ -2323,7 +2326,7 @@ class TripPersistenceService:
             from .errors import InvalidRevisionOperationError
 
             raise InvalidRevisionOperationError("X-Idempotency-Key is required.")
-        trip = self._require_trip_access(trip_id, capability)
+        trip = self._require_itinerary_access(trip_id, capability)
         req_digest = request_digest(
             {
                 "operation": "undo_revision",
@@ -2343,7 +2346,7 @@ class TripPersistenceService:
             return UndoPersistedMutationResponse(
                 trip=TripMetadata.from_record(self.repository.get_trip(trip_id)),
                 current_revision=TripRevisionMetadata.from_record(revision),
-                itinerary=deserialize_itinerary_snapshot(revision.itinerary_snapshot),
+                itinerary=itinerary_for_viewer(revision.itinerary_snapshot, capability, trip.capability_hash),
                 persistence=TripPersistenceInfo(idempotent_replay=True),
             )
         target_revision = self.repository.get_revision(trip_id, target_revision_id)
@@ -2401,7 +2404,7 @@ class TripPersistenceService:
         return UndoPersistedMutationResponse(
             trip=TripMetadata.from_record(current_trip),
             current_revision=TripRevisionMetadata.from_record(result.revision),
-            itinerary=deserialize_itinerary_snapshot(result.revision.itinerary_snapshot),
+            itinerary=itinerary_for_viewer(result.revision.itinerary_snapshot, capability, trip.capability_hash),
             persistence=TripPersistenceInfo(idempotent_replay=result.idempotent_replay),
         )
 
@@ -2528,6 +2531,12 @@ class TripPersistenceService:
             "trip_intent": itinerary.trip_intent,
             "trace": trace,
         }
+
+    def _require_itinerary_access(self, trip_id: str, capability: str | None):
+        trip = self.repository.get_trip(trip_id)
+        if not verify_capability(capability, trip.capability_hash):
+            require_editor(self.repository, trip_id, capability)
+        return trip
 
     def _require_trip_access(self, trip_id: str, capability: str | None):
         trip = self.repository.get_trip(trip_id)
@@ -3083,6 +3092,25 @@ def persisted_regeneration_intent(snapshot: dict[str, Any]) -> Any | None:
 
 def serialize_itinerary_snapshot(itinerary: ItineraryResponse) -> dict[str, Any]:
     return itinerary.model_dump(mode="json")
+
+
+def itinerary_for_viewer(snapshot: dict[str, Any], capability: str | None, owner_hash: str) -> ItineraryResponse:
+    """Project only the response. Proposal validation and persisted snapshots use the full intent."""
+    itinerary = deserialize_itinerary_snapshot(snapshot)
+    if verify_capability(capability, owner_hash):
+        return itinerary
+    intent = itinerary.trip_intent
+    assumptions = itinerary.planning_assumptions
+    return itinerary.model_copy(update={
+        "trip_intent": intent.model_copy(update={
+            "raw_text": None,
+            "latest_follow_up_text": None,
+            "follow_up_interpretation": None,
+        }) if intent else None,
+        "planning_assumptions": assumptions.model_copy(update={
+            "follow_up_interpretation": None,
+        }) if assumptions else None,
+    })
 
 
 def deserialize_itinerary_snapshot(snapshot: dict[str, Any]) -> ItineraryResponse:

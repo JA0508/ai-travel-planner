@@ -22,6 +22,10 @@ from .intent_contracts import CreateIntentRevisionResult, IntentCompileRunDraft,
 
 
 class TripRepository(Protocol):
+    def replace_edit_invite(self, trip_id: str, session_hash: str | None, expires_at: int) -> None: ...
+
+    def get_edit_invite(self, trip_id: str) -> tuple[str, int] | None: ...
+
     def health_check(self) -> dict[str, Any]:
         ...
 

@@ -6437,7 +6437,7 @@ function EditorialHeroField({
     <div className="ec-editorial-left" style={{ display: "grid", alignContent: "space-between", gap: 34 }}>
       <div className="ec-editorial-copy" style={{ display: "grid", gap: 28, maxWidth: 540 }}>
         <div style={{ display: "grid", gap: 16 }}>
-          <span
+          <a href="/trip-compiler"
             className="ec-home-kicker"
             style={{
               width: "fit-content",
@@ -6448,8 +6448,8 @@ function EditorialHeroField({
               textTransform: "uppercase",
             }}
           >
-            路线骨架补全
-          </span>
+            小红书笔记导入 · 和朋友一起排路线 →
+          </a>
           <h1
             className="ec-home-title"
             style={{

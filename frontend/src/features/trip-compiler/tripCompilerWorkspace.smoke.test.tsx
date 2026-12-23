@@ -57,7 +57,7 @@ test("live compiler uses the immutable Draft Intent path before server candidate
   assert.match(source, /getTripJson/);
   assert.match(source, /ExecutableRoutePreview/);
   assert.match(source, /onApplied=\{\(response\)/);
-  assert.match(source, /saved: response/);
+  assert.match(source, /saved: \{ \.\.\.response, access_role: state\.saved\.access_role/);
   assert.doesNotMatch(source, /fixtures\//);
   assert.doesNotMatch(source, /buildDayRelaxationPlan/);
   assert.doesNotMatch(source, /move_stop/);

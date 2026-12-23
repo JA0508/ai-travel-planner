@@ -282,6 +282,8 @@ class TripPlanResponse(BaseModel):
 
 
 class TripCurrentResponse(BaseModel):
+    access_role: Literal["owner", "editor"] = "owner"
+    edit_invite_active: bool = False
     trip: TripMetadata
     current_revision: TripRevisionMetadata
     itinerary: ItineraryResponse

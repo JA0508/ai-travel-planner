@@ -796,6 +796,15 @@ test("Trip Compiler uses a Draft Intent revision before it creates a Planning Ru
   await expect(page.locator(".roadbook__timeline").getByText(repairPreview.impact_summary.local_repair.stop_name, { exact: true })).toHaveCount(0);
   await page.locator(".roadbook__masthead nav button").nth(repairPreview.impact_summary.local_repair.to_day - 1).click();
   await expect(page.locator(".roadbook__timeline").getByText(repairPreview.impact_summary.local_repair.stop_name, { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const viewSwitch = page.getByRole("navigation", { name: "切换工作区视图" });
+  await expect(page.locator(".roadbook__timeline")).toBeVisible();
+  await expect(page.locator(".roadbook__map-frame")).toBeHidden();
+  await viewSwitch.getByRole("button", { name: "地图与地点" }).click();
+  await expect(page.locator(".roadbook__map-frame")).toBeVisible();
+  await expect(page.locator(".roadbook__timeline")).toBeHidden();
+  await viewSwitch.getByRole("button", { name: "日程", exact: true }).click();
+  await expect(page.locator(".roadbook__timeline")).toBeVisible();
   assertClean();
 });
 
@@ -913,7 +922,9 @@ test("Trip Compiler keeps the Draft Intent to candidate flow usable on mobile", 
   assertVerifiedMealCompletion(savedRoadbook);
   await expect(page.getByText("LIVING ROADBOOK / SAVED ROUTE")).toBeVisible();
   await expect(page.locator('[data-roadbook-layout="living"]')).toBeVisible();
+  await page.getByRole("button", { name: "地图与地点" }).click();
   await expect(page.locator('[data-route-map-pane="true"]')).toBeVisible();
+  await page.getByRole("button", { name: "日程", exact: true }).click();
   await expect(page.getByRole("button", { name: /帮我松一点/ })).toHaveCount(0);
   await verifyFixedArrangementProtection(page);
   await verifyMapEvidenceSettled(page);
@@ -2197,4 +2208,72 @@ test("Meal Gap remains readable and persistent on mobile", async ({ page }) => {
   await page.reload();
   await expect(page.getByRole("heading", { name: "午饭还没找到合适的位置。" })).toBeVisible();
   assertClean();
+});
+
+test("Shared notes become a saved route that a friend can edit until revoked", async ({ page, browser }) => {
+  await page.goto("/trip-compiler");
+  const input = page.locator("#trip-compiler-input");
+  await input.fill("节奏轻松一点，第二天下午两点到四点预约了中国茶叶博物馆，不能改。");
+  await page.getByRole("button", { name: "小红书笔记导入" }).click();
+  await page.getByLabel("笔记内容").fill("杭州三日游攻略\n想去西湖、灵隐寺和龙井村。\n机建燃油费是认真的吗 https://xhslink.com/a/example");
+  await page.getByLabel("目的地城市").fill("杭州");
+  await page.getByLabel("旅行天数").fill("3");
+  await page.getByRole("button", { name: "写入旅行需求" }).click();
+  for (const place of ["西湖", "灵隐寺", "龙井村", "中国茶叶博物馆"]) await expect(input).toHaveValue(new RegExp(place));
+  await expect(input).not.toHaveValue(/燃油|xhslink/);
+  await page.getByRole("button", { name: "开始编排行程" }).click();
+  await expect(page.getByRole("heading", { name: "这些是我理解到的旅行安排。" })).toBeVisible();
+  await confirmVisiblePlaces(page);
+  await page.getByRole("button", { name: "生成我的路线" }).click();
+  await page.getByRole("button", { name: "就选这条路线" }).click();
+  await page.getByRole("button", { name: "邀请同行人" }).click();
+  await page.getByRole("button", { name: "生成编辑链接" }).click();
+  const link = await page.getByLabel("同行编辑链接").inputValue();
+  const friend = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    await friend.goto(link);
+    await expect(friend.getByText("同行编辑中")).toBeVisible();
+    expect(new URL(friend.url()).hash).toBe("");
+    await expect(friend.getByRole("button", { name: "邀请同行人" })).toHaveCount(0);
+    await openSafeReplaceCandidates(friend, "湖畔小馆", 2);
+    await selectReplacementCandidate(friend, "茶人村");
+    await friend.getByRole("button", { name: "换成这个地点" }).click();
+    await expect(friend.getByText(/已经从湖畔小馆换成茶人村/)).toBeVisible();
+    await page.reload();
+    await expect(page.getByText("茶人村", { exact: true }).first()).toBeVisible();
+    await page.getByRole("button", { name: "邀请同行人" }).click();
+    await page.getByRole("button", { name: "停止共享" }).click();
+    await page.getByRole("button", { name: "确认停止共享" }).click();
+    await expect(page.getByText("已停止共享")).toBeVisible();
+    await friend.reload();
+    await expect(friend.getByText("你目前没有访问权限，请让好友重新分享编辑链接。")).toBeVisible();
+    await friend.goto("about:blank");
+    await friend.goto(link);
+    await expect(friend.getByText("邀请无效或已过期，请让好友重新分享编辑链接。")).toBeVisible();
+  } finally {
+    await friend.close();
+  }
+});
+
+test("Mobile WeChat titles keep the ranch editable and skip airfare posts", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("link", { name: /小红书笔记导入/ }).click();
+  await page.getByRole("button", { name: "小红书笔记导入" }).click();
+  await expect(page.locator(".tc-note fieldset label").first()).toHaveCSS("color", "rgb(23, 23, 23)");
+  expect(await page.locator(".tc-note").evaluate(node => node.getBoundingClientRect().top + window.scrollY)).toBeGreaterThanOrEqual(0);
+  const source = page.getByLabel("笔记内容");
+  await source.fill("https://xhslink.com/a/example");
+  await expect(page.getByText(/无法直接读取分享链接/)).toBeVisible();
+  await source.fill("机建燃油费是认真的吗\n山丹马场野骑攻略\n一定要在淡季去张掖\n淡季甘南环线 人均");
+  await expect(page.getByRole("checkbox")).toHaveCount(1);
+  await expect(page.getByLabel("编辑山丹马场")).toHaveValue("山丹马场");
+  await page.getByLabel("目的地城市").fill("张掖");
+  await page.getByLabel("旅行天数").fill("2");
+  await expect(page.getByText("张掖两天，想去山丹马场。")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.locator(".tc-note").screenshot({ path: join(ROADBOOK_SCREENSHOT_DIRECTORY, "wechat-import.png") });
+  await page.getByLabel("编辑山丹马场").fill("山丹军马场");
+  await page.getByRole("button", { name: "写入旅行需求" }).click();
+  await expect(page.locator("#trip-compiler-input")).toHaveValue("张掖两天，想去山丹军马场。");
 });

@@ -166,6 +166,12 @@ The repository currently contains a substantial planning foundation:
 
 ## Product interface
 
+### 从微信笔记到同行编辑
+
+在 `/trip-compiler` 展开“小红书笔记导入”，粘贴一篇或多篇标题、地点清单或路线正文。浏览器按行提取候选，支持改名、取消勾选、补充城市和天数。不会抓取链接、读取微信或识别截图。只有写入需求后提交的文字进入规划流程。预约时间、到离开约束请在需求框核对并补充，笔记中的时间不会自动纳入排程。确认地点、生成并选定路线后，可从“邀请同行人”生成链接。
+
+每次 `POST /trips/{trip_id}/edit-invite` 创建一个 7 天有效的编辑链接并替换旧授权。任何持链接的人都可以查看路线及历史版本、预览调整、确认修改和撤销，请只在可信小群中发送。浏览器清除链接片段后通过 `POST .../edit-invite/accept` 换取独立 HttpOnly 会话。刷新可查看他人已保存的版本。发起人用 `POST .../edit-invite/revoke` 统一撤销，旧链接和已有编辑会话后续请求均失效，已下载的内容无法收回。行程读取返回 `access_role` 和 `edit_invite_active`。SQLite 迁移 0018 保存授权摘要和到期时间。跨设备须使用双方都能访问的同一 HTTPS 站点，localhost 链接仅供本机验证。
+
 ### Result workspace
 
 The desktop result experience follows a stable decision-workspace structure:

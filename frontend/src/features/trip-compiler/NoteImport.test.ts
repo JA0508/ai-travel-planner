@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { notePlaces, noteRequest } from "./NoteImportModel";
+
+test("combine routes, labelled lists and place tags in reading order", () => {
+  assert.deepEqual(notePlaces("Day1：洪崖洞 → 解放碑\n第2天：磁器口古镇-洪崖洞\n景点：解放碑、朝天门\n#重庆旅游 #鹅岭公园[话题]#"), ["洪崖洞", "解放碑", "磁器口古镇", "朝天门", "鹅岭公园"]);
+});
+
+test("extract a title from a forwarded share without retaining a URL or author", () => {
+  assert.deepEqual(notePlaces("山丹马场野骑攻略 - 小林 | 小红书 http://xhslink.com/a/123\n复制后打开【小红书】查看笔记！"), ["山丹马场"]);
+});
+
+test("ignore links, airfare complaints and generic hashtags", () => {
+  assert.deepEqual(notePlaces("https://xhslink.com/洪崖洞\n机票太贵了！#机票 #旅行攻略 #旅游 #重庆避雷"), []);
+});
+
+test("compose a deduplicated editable request without inventing trip constraints", () => {
+  assert.equal(noteRequest("张掖", "2", ["山丹马场"]), "张掖两天，想去山丹马场。");
+  assert.equal(noteRequest(" 重庆 ", "3", ["洪崖洞", " 解放碑 ", "洪崖洞"]), "重庆三天，想去洪崖洞、解放碑。");
+  assert.equal(noteRequest("", "", ["洪崖洞"]), "想去洪崖洞。");
+  assert.equal(noteRequest("重庆", "0", ["洪崖洞"]), "");
+  assert.equal(noteRequest("重庆", "3", [" "]), "");
+});
+
+test("read a wish list while ignoring surrounding share text", () => {
+  assert.deepEqual(notePlaces("杭州三日游攻略\n想去西湖、灵隐寺和龙井村。\n机建燃油费是认真的吗 http://xhslink.com/abc"), ["西湖", "灵隐寺", "龙井村"]);
+});
+
+test("ignore negated recommendations and generic travel tags", () => {
+  assert.deepEqual(notePlaces("不想去西湖\n#不推荐洪崖洞 #重庆旅游攻略 #旅行日记"), []);
+});
+
+test("handle adjacent tags, map pins and share titles with decorations", () => {
+  assert.deepEqual(notePlaces("🐎山丹马场野骑攻略｜分享\n📍洪崖洞\n#灵隐寺#龙井村"), ["山丹马场", "洪崖洞", "灵隐寺", "龙井村"]);
+});
+
+test("WeChat titles keep concrete stops and separate city hints from sightseeing", () => {
+  assert.deepEqual(notePlaces("机建燃油费是认真的吗\n山丹马场野骑攻略\n一定要在淡季去张掖\n淡季甘南环线 人均"), ["山丹马场"]);
+  assert.deepEqual(notePlaces("洪崖洞、李子坝轻轨站、鹅岭二厂、山城步道、南山一棵树\n📍山丹马场 | 野骑攻略"), ["洪崖洞","李子坝轻轨站","鹅岭二厂","山城步道","南山一棵树","山丹马场"]);
+});

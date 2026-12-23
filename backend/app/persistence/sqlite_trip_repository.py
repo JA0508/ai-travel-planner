@@ -70,6 +70,22 @@ class SQLiteTripRepository:
     def __init__(self, connection_factory: Callable[[], sqlite3.Connection]) -> None:
         self.connection_factory = connection_factory
 
+    def replace_edit_invite(self, trip_id: str, session_hash: str | None, expires_at: int) -> None:
+        with self._transaction() as connection:
+            connection.execute("DELETE FROM trip_edit_invites WHERE trip_id = ?", (trip_id,))
+            if session_hash is not None:
+                connection.execute(
+                    "INSERT INTO trip_edit_invites(trip_id, session_hash, expires_at) VALUES (?, ?, ?)",
+                    (trip_id, session_hash, expires_at),
+                )
+
+    def get_edit_invite(self, trip_id: str) -> tuple[str, int] | None:
+        with closing(self.connection_factory()) as connection:
+            row = connection.execute(
+                "SELECT session_hash, expires_at FROM trip_edit_invites WHERE trip_id = ?", (trip_id,)
+            ).fetchone()
+            return (row["session_hash"], row["expires_at"]) if row else None
+
     def health_check(self) -> dict[str, Any]:
         try:
             with closing(self.connection_factory()) as connection:

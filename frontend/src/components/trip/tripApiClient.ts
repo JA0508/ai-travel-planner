@@ -106,6 +106,7 @@ export async function getTripJson<TData>(
       ok: false,
       message: extractApiDetail(data) ?? tripError?.message ?? fallbackMessage,
       code: tripError?.code,
+      responseStatus: response.status,
       recoverable: tripError?.recoverable,
       context: tripError?.context,
     };

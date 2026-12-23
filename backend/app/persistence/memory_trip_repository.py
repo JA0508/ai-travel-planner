@@ -62,6 +62,7 @@ from app.trips.candidates import generate_candidate_decision_id
 
 class MemoryTripRepository:
     def __init__(self) -> None:
+        self.edit_invites: dict[str, tuple[str, int]] = {}
         self.trips: dict[str, TripRecord] = {}
         self.revisions: dict[str, TripRevisionRecord] = {}
         self.operations: dict[str, RevisionOperationRecord] = {}
@@ -80,6 +81,15 @@ class MemoryTripRepository:
         self.draft_intent_revisions: dict[str, DraftIntentRevisionRecord] = {}
         self.draft_intent_idempotency_records: dict[tuple[str, str], tuple[str, str, bool, int]] = {}
         self.preplan_handoff_runs: dict[str, PrePlanHandoffRunRecord] = {}
+
+    def replace_edit_invite(self, trip_id: str, session_hash: str | None, expires_at: int) -> None:
+        if session_hash is None:
+            self.edit_invites.pop(trip_id, None)
+        else:
+            self.edit_invites[trip_id] = (session_hash, expires_at)
+
+    def get_edit_invite(self, trip_id: str) -> tuple[str, int] | None:
+        return self.edit_invites.get(trip_id)
 
     def health_check(self) -> dict[str, Any]:
         return {
